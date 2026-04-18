@@ -4,12 +4,29 @@ from sqlalchemy.orm import sessionmaker, declarative_base
 
 # Find the project root dir (one level up from src/) 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SQLALCHEMY_DATABASE_URL = f"sqlite:///{os.path.join(BASE_DIR, 'hotwheels.db')}"
 
-# connect_args={"check_same_thread": False} is needed for SQLite in FastAPI/Starlette
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+# Database URL configuration
+# Priority: Environment variable (DATABASE_URL) > Default SQLite path
+SQLALCHEMY_DATABASE_URL = os.getenv(
+    "DATABASE_URL", 
+    f"sqlite:///{os.path.join(BASE_DIR, 'hotwheels.db')}"
 )
+
+# Create engine with appropriate settings based on DB type
+if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
+    connect_args = {"check_same_thread": False}
+    engine = create_engine(
+        SQLALCHEMY_DATABASE_URL, connect_args=connect_args
+    )
+else:
+    # Postgres or other high-concurrency databases benefit from explicit pooling
+    engine = create_engine(
+        SQLALCHEMY_DATABASE_URL,
+        pool_size=10,
+        max_overflow=20,
+        pool_timeout=30,
+        pool_recycle=1800,
+    )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()

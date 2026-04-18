@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Boolean, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from pgvector.sqlalchemy import Vector
 from .database import Base
 
 class HotWheelsModel(Base):
@@ -37,6 +38,7 @@ class HotWheelsCar(Base):
     designer = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
     description = Column(Text, nullable=True)
+    image_vector = Column(Vector(512), nullable=True)  # Added for image similarity support
     created_at = Column(DateTime, server_default=func.now())
 
     # Many-to-one relationship with hotwheels_models
