@@ -1,0 +1,226 @@
+from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy.orm import Session
+import os
+from typing import List, Optional
+
+from . import models, schemas
+from .database import engine, get_db
+from .routers import auth, users, garage
+from .auth import require_admin
+
+# Create tables if they don't exist.
+models.Base.metadata.create_all(bind=engine)
+
+app = FastAPI(title="Argus Hot Wheels API", version="1.0.0")
+
+# Include routers
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(garage.router)
+
+# Mount static files for uploads
+upload_dir = os.getenv("UPLOAD_DIR", "uploads")
+if not os.path.exists(upload_dir):
+    os.makedirs(upload_dir)
+app.mount("/uploads", StaticFiles(directory=upload_dir), name="uploads")
+
+@app.get("/")
+def read_root():
+    return {"message": "Welcome to Argus Hot Wheels API Server"}
+
+# ========================================
+# Models endpoints (hotwheels_models)
+# ========================================
+
+@app.get("/models/", response_model=List[schemas.HotWheelsModel])
+def read_models(
+    skip: int = 0,
+    limit: int = 100,
+    name: Optional[str] = None,
+    category: Optional[str] = None,
+    designer: Optional[str] = None,
+    first_year: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Fetch models with optional filters. All filters are AND-combined."""
+    query = db.query(models.HotWheelsModel)
+    if name:
+        query = query.filter(models.HotWheelsModel.name.ilike(f"%{name}%"))
+    if category:
+        query = query.filter(models.HotWheelsModel.category.ilike(f"%{category}%"))
+    if designer:
+        query = query.filter(models.HotWheelsModel.designer.ilike(f"%{designer}%"))
+    if first_year:
+        query = query.filter(models.HotWheelsModel.first_year == first_year)
+    models_db = query.offset(skip).limit(limit).all()
+    return models_db
+
+@app.get("/models/{model_id}", response_model=schemas.HotWheelsModelWithCars)
+def read_model(model_id: str, db: Session = Depends(get_db)):
+    """Fetch a single Hot Wheels model by ID, including its associated cars."""
+    model_db = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
+    if not model_db:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
+    return model_db
+
+@app.get("/models/{model_id}/cars", response_model=List[schemas.HotWheelsCar])
+def read_model_cars(model_id: str, sort_by: str = "year", order: str = "asc", db: Session = Depends(get_db)):
+    """Fetch all cars belonging to a specific model. Supports sorting, defaults to year ascending."""
+    model_db = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
+    if not model_db:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
+    
+    query = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.model_id == model_id)
+    
+    if hasattr(models.HotWheelsCar, sort_by):
+        column = getattr(models.HotWheelsCar, sort_by)
+        if order.lower() == "desc":
+            query = query.order_by(column.desc())
+        else:
+            query = query.order_by(column.asc())
+            
+    cars_db = query.all()
+    return cars_db
+
+@app.post("/models/", response_model=schemas.HotWheelsModel, status_code=status.HTTP_201_CREATED)
+def create_model(model: schemas.HotWheelsModelCreate, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Create a new model record."""
+    db_model = models.HotWheelsModel(**model.model_dump())
+    db.add(db_model)
+    db.commit()
+    db.refresh(db_model)
+    return db_model
+
+@app.put("/models/{model_id}", response_model=schemas.HotWheelsModel)
+def update_model(model_id: str, model_update: schemas.HotWheelsModelUpdate, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Update an existing model record."""
+    db_model = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
+    if not db_model:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
+    
+    update_data = model_update.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(db_model, key, value)
+    
+    db.commit()
+    db.refresh(db_model)
+    return db_model
+
+@app.delete("/models/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_model(model_id: str, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Delete a model and all its associated cars (cascade)."""
+    db_model = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
+    if not db_model:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
+    db.delete(db_model)
+    db.commit()
+
+
+# ========================================
+# Cars endpoints (hotwheels_cars)
+# ========================================
+
+@app.get("/cars/", response_model=List[schemas.HotWheelsCar])
+def read_cars(
+    skip: int = 0,
+    limit: int = 100,
+    name: Optional[str] = None,
+    year: Optional[str] = None,
+    color: Optional[str] = None,
+    series: Optional[str] = None,
+    toy_number: Optional[str] = None,
+    country: Optional[str] = None,
+    model_id: Optional[str] = None,
+    db: Session = Depends(get_db),
+):
+    """Fetch cars with optional filters. All filters are AND-combined."""
+    query = db.query(models.HotWheelsCar)
+    if name:
+        query = query.filter(models.HotWheelsCar.name.ilike(f"%{name}%"))
+    if year:
+        query = query.filter(models.HotWheelsCar.year == year)
+    if color:
+        query = query.filter(models.HotWheelsCar.color.ilike(f"%{color}%"))
+    if series:
+        query = query.filter(models.HotWheelsCar.series.ilike(f"%{series}%"))
+    if toy_number:
+        query = query.filter(models.HotWheelsCar.toy_number == toy_number)
+    if country:
+        query = query.filter(models.HotWheelsCar.country.ilike(f"%{country}%"))
+    if model_id is not None:
+        query = query.filter(models.HotWheelsCar.model_id == model_id)
+    cars_db = query.offset(skip).limit(limit).all()
+    return cars_db
+
+@app.get("/cars/{car_id}", response_model=schemas.HotWheelsCar)
+def read_car(car_id: str, db: Session = Depends(get_db)):
+    """Fetch a single Hot Wheels car record by ID."""
+    car_db = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == car_id).first()
+    if not car_db:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Car not found")
+    return car_db
+
+@app.post("/cars/", response_model=schemas.HotWheelsCar, status_code=status.HTTP_201_CREATED)
+def create_car(car: schemas.HotWheelsCarCreate, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Create a new car record."""
+    if car.model_id:
+        db_model = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == car.model_id).first()
+        if not db_model:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provided model_id does not exist")
+            
+    car_dict = car.model_dump()
+    from .utils import id_generator
+    if not car_dict.get('id'):
+        car_dict["id"] = id_generator.generate_car_id(
+            model_id=car_dict.get("model_id"),
+            toy_number=car_dict.get("toy_number"),
+            year=car_dict.get("year"),
+            color=car_dict.get("color"),
+            tampo=car_dict.get("tampo"),
+            series=car_dict.get("series")
+        )
+            
+    db_car = models.HotWheelsCar(**car_dict)
+    db.add(db_car)
+    try:
+        db.commit()
+        db.refresh(db_car)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    return db_car
+
+@app.put("/cars/{car_id}", response_model=schemas.HotWheelsCar)
+def update_car(car_id: str, car_update: schemas.HotWheelsCarUpdate, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Update an existing car record."""
+    db_car = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == car_id).first()
+    if not db_car:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Car not found")
+        
+    update_data = car_update.model_dump(exclude_unset=True)
+    if update_data.get("model_id"):
+        db_model = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == update_data["model_id"]).first()
+        if not db_model:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provided model_id does not exist")
+            
+    for key, value in update_data.items():
+        setattr(db_car, key, value)
+        
+    try:
+        db.commit()
+        db.refresh(db_car)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        
+    return db_car
+
+@app.delete("/cars/{car_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_car(car_id: str, db: Session = Depends(get_db), admin_user: models.User = Depends(require_admin)):
+    """Delete a car record."""
+    db_car = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == car_id).first()
+    if not db_car:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Car not found")
+    db.delete(db_car)
+    db.commit()

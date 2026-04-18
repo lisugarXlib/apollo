@@ -1,0 +1,157 @@
+from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
+from sqlalchemy.orm import Session
+from typing import List
+import uuid
+import os
+from ..database import get_db
+from .. import models, schemas, auth, storage
+
+router = APIRouter(prefix="/garage", tags=["garage"])
+
+@router.get("/", response_model=List[schemas.UserGarage])
+def read_garage_me(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Fetch the current authenticated user's entire garage."""
+    return current_user.garage_items
+
+@router.post("/", response_model=schemas.UserGarage, status_code=status.HTTP_201_CREATED)
+def add_to_garage(
+    item_in: schemas.UserGarageCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Add a car to the user's garage."""
+    # Check if the referenced car actually exists
+    car = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == item_in.car_id).first()
+    if not car:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Car not found")
+    
+    new_item = models.UserGarage(
+        id=str(uuid.uuid4()),
+        user_id=current_user.id,
+        car_id=item_in.car_id,
+        quantity=item_in.quantity,
+        condition=item_in.condition,
+        notes=item_in.notes
+    )
+    
+    db.add(new_item)
+    try:
+        db.commit()
+        db.refresh(new_item)
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+        
+    return new_item
+
+@router.get("/{item_id}", response_model=schemas.UserGarage)
+def read_garage_item(
+    item_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Fetch details of a specific item in the garage."""
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+        
+    # Only the owner or an admin can access
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, 
+            detail="Not authorized to access this collection item"
+        )
+        
+    return item
+
+@router.put("/{item_id}", response_model=schemas.UserGarage)
+def update_garage_item(
+    item_id: str,
+    item_update: schemas.UserGarageUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Update quantity, condition, or notes for a garage item."""
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+        
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
+        
+    update_data = item_update.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(item, key, value)
+        
+    db.commit()
+    db.refresh(item)
+    return item
+
+@router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_garage_item(
+    item_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Remove an item from the garage."""
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+        
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
+        
+    # Optional: delete image on delete
+    if item.image_path:
+        backend = storage.get_storage_backend()
+        backend.delete_file(item.image_path)
+        
+    db.delete(item)
+    db.commit()
+    return None
+
+@router.post("/{item_id}/image", response_model=schemas.UserGarage)
+def upload_garage_image(
+    item_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Upload an image for a garage item. Supported: JPEG, PNG, WEBP."""
+    # 1. Fetch item and authorize
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    # 2. Validate file type
+    allowed_types = ["image/jpeg", "image/png", "image/webp"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, 
+            detail="Invalid image type. Supported: " + ", ".join(allowed_types)
+        )
+    
+    # 3. Save to storage
+    backend = storage.get_storage_backend()
+    
+    # Cleanup previous image if it exists
+    if item.image_path:
+        backend.delete_file(item.image_path)
+        
+    rel_path = backend.save_file(file, sub_dir=f"garage/{current_user.id}")
+    
+    # 4. Update DB
+    item.image_path = rel_path
+    # In production, this URL should be derived from a CDN or static mount configuration
+    base_url = os.getenv("BASE_URL", "http://localhost:8000")
+    item.image_url = f"{base_url}/uploads/{rel_path}"
+    
+    db.commit()
+    db.refresh(item)
+    return item

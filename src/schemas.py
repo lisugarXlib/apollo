@@ -1,0 +1,161 @@
+from pydantic import BaseModel
+from typing import Optional, List
+from datetime import datetime
+
+# ========================================
+# HotWheelsCar Schemas
+# ========================================
+
+class HotWheelsCarBase(BaseModel):
+    name: str
+    series: Optional[str] = None
+    year: Optional[str] = None
+    toy_number: Optional[str] = None
+    color: Optional[str] = None
+    tampo: Optional[str] = None
+    base_color: Optional[str] = None
+    base_num: Optional[str] = None
+    country: Optional[str] = None
+    designer: Optional[str] = None
+    image_url: Optional[str] = None
+    description: Optional[str] = None
+
+class HotWheelsCarCreate(HotWheelsCarBase):
+    id: Optional[str] = None
+    model_id: Optional[str] = None
+
+class HotWheelsCarUpdate(HotWheelsCarBase):
+    name: Optional[str] = None
+
+class HotWheelsCar(HotWheelsCarBase):
+    id: str
+    model_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+# ========================================
+# HotWheelsModel Schemas
+# ========================================
+
+class HotWheelsModelBase(BaseModel):
+    name: str
+    description: Optional[str] = None
+    page_url: Optional[str] = None
+    image_url: Optional[str] = None
+    first_year: Optional[str] = None
+    designer: Optional[str] = None
+    category: Optional[str] = None
+
+class HotWheelsModelCreate(HotWheelsModelBase):
+    id: Optional[str] = None
+
+class HotWheelsModelUpdate(HotWheelsModelBase):
+    name: Optional[str] = None
+
+class HotWheelsModel(HotWheelsModelBase):
+    id: str
+    created_at: Optional[datetime] = None
+    # Note: excluding cars back-population by default to avoid huge payloads.
+    # We can create a HotWheelsModelWithCars schema if needed.
+
+    class Config:
+        from_attributes = True
+
+class HotWheelsModelWithCars(HotWheelsModel):
+    cars: List[HotWheelsCar] = []
+
+
+# ========================================
+# User Schemas
+# ========================================
+
+class UserBase(BaseModel):
+    email: str
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    age: Optional[int] = None
+
+class UserCreate(UserBase):
+    password: str
+
+class UserUpdate(UserBase):
+    email: Optional[str] = None
+    password: Optional[str] = None
+    first_name: Optional[str] = None
+    last_name: Optional[str] = None
+    age: Optional[int] = None
+
+class UserAdminUpdate(UserUpdate):
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+    is_email_verified: Optional[bool] = None
+    must_change_password: Optional[bool] = None
+
+class User(UserBase):
+    id: str
+    role: str
+    is_active: bool
+    is_email_verified: bool
+    must_change_password: bool
+    created_at: datetime
+    updated_at: datetime
+    garage_items: List['UserGarage'] = []
+
+    class Config:
+        from_attributes = True
+
+
+# ========================================
+# UserGarage Schemas
+# ========================================
+
+class UserGarageBase(BaseModel):
+    car_id: str
+    quantity: int = 0
+    condition: Optional[str] = None
+    notes: Optional[str] = None
+
+class UserGarageCreate(UserGarageBase):
+    pass
+
+class UserGarageUpdate(BaseModel):
+    quantity: Optional[int] = None
+    condition: Optional[str] = None
+    notes: Optional[str] = None
+
+class UserGarage(UserGarageBase):
+    id: str
+    user_id: str
+    image_path: Optional[str] = None
+    image_url: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+# Update User forward ref
+User.model_rebuild()
+
+
+# ========================================
+# Auth Schemas
+# ========================================
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+    user: User
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str

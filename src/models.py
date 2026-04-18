@@ -1,0 +1,98 @@
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Boolean, UniqueConstraint
+from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
+from .database import Base
+
+class HotWheelsModel(Base):
+    __tablename__ = "hotwheels_models"
+
+    id = Column(String, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
+    page_url = Column(String, unique=True, index=True, nullable=True)
+    image_url = Column(String, nullable=True)
+    first_year = Column(String, nullable=True)
+    designer = Column(String, nullable=True)
+    category = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    # One-to-many relationship with hotwheels_cars
+    cars = relationship("HotWheelsCar", back_populates="model", cascade="all, delete-orphan")
+
+
+class HotWheelsCar(Base):
+    __tablename__ = "hotwheels_cars"
+
+    id = Column(String, primary_key=True, index=True)
+    model_id = Column(String, ForeignKey("hotwheels_models.id"), nullable=True)
+    name = Column(String, nullable=False)
+    series = Column(String, nullable=True)
+    year = Column(String, nullable=True)
+    toy_number = Column(String, nullable=True)
+    color = Column(String, nullable=True)
+    tampo = Column(String, nullable=True)
+    base_color = Column(String, nullable=True)
+    base_num = Column(String, nullable=True)
+    country = Column(String, nullable=True)
+    designer = Column(String, nullable=True)
+    image_url = Column(String, nullable=True)
+    description = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    # Many-to-one relationship with hotwheels_models
+    model = relationship("HotWheelsModel", back_populates="cars")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, index=True)
+    email = Column(String, unique=True, index=True, nullable=False)
+    first_name = Column(String, nullable=True)
+    last_name = Column(String, nullable=True)
+    age = Column(Integer, nullable=True)
+    role = Column(String, default="user")
+    is_active = Column(Boolean, default=True)
+    is_email_verified = Column(Boolean, default=False)
+    must_change_password = Column(Boolean, default=False)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    auth_providers = relationship("UserAuthProvider", back_populates="user", cascade="all, delete-orphan")
+    garage_items = relationship("UserGarage", back_populates="user", cascade="all, delete-orphan")
+
+
+class UserAuthProvider(Base):
+    __tablename__ = "user_auth_providers"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    provider = Column(String, nullable=False)  # 'local', 'google', etc.
+    provider_user_id = Column(String, nullable=True)  # local mode is NULL
+    hashed_password = Column(String, nullable=True)  # local mode is NOT NULL
+    created_at = Column(DateTime, server_default=func.now())
+
+    # Relationships
+    user = relationship("User", back_populates="auth_providers")
+
+    __table_args__ = (UniqueConstraint('user_id', 'provider', name='uix_user_provider'),)
+
+
+class UserGarage(Base):
+    __tablename__ = "user_garage"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    car_id = Column(String, ForeignKey("hotwheels_cars.id"), nullable=False)
+    quantity = Column(Integer, default=0)
+    condition = Column(String, nullable=True)  # mint, loose, custom, etc.
+    notes = Column(Text, nullable=True)
+    image_path = Column(String, nullable=True)
+    image_url = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    # Relationships
+    user = relationship("User", back_populates="garage_items")
+    car = relationship("HotWheelsCar")
