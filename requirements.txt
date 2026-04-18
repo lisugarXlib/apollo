@@ -10,3 +10,5 @@ itsdangerous
 resend
 pytest
 httpx
+psycopg2-binary
+pgvector

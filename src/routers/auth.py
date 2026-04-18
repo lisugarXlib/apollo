@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 import uuid
 from ..database import get_db
-from .. import models, schemas, auth, email
+from .. import models, schemas, auth, mailer
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -54,7 +54,7 @@ def register_user(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
     
     # 4. Generate token and send verification email
     token = auth.generate_timed_token({"user_id": user_id, "email": new_user.email})
-    email.send_verification_email(new_user.email, token)
+    mailer.send_verification_email(new_user.email, token)
     
     return new_user
 
@@ -91,7 +91,7 @@ def resend_verification(email_data: schemas.UserBase, db: Session = Depends(get_
         return {"message": "Email already verified"}
     
     token = auth.generate_timed_token({"user_id": user.id, "email": user.email})
-    email.send_verification_email(user.email, token)
+    mailer.send_verification_email(user.email, token)
     
     return {"message": "Verification email sent"}
 
@@ -171,7 +171,7 @@ def forgot_password(data: schemas.ForgotPasswordRequest, db: Session = Depends(g
         return {"message": "If this email is registered, a reset link has been sent"}
     
     token = auth.generate_timed_token({"user_id": user.id, "purpose": "password_reset"})
-    email.send_password_reset_email(user.email, token)
+    mailer.send_password_reset_email(user.email, token)
     return {"message": "If this email is registered, a reset link has been sent"}
 
 @router.post("/reset-password")

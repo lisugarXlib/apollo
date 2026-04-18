@@ -31,7 +31,7 @@ pytest
 
 ## 🛠️ 技术栈
 - **Framework**: FastAPI, Uvicorn, Starlette
-- **ORM & DB**: SQLAlchemy 2.0, SQLite
+- **ORM & DB**: SQLAlchemy 2.0, PostgreSQL (适配 pgvector), SQLite
 - **Security**: Pydantic v2, python-jose, Passlib, Bcrypt (RBAC)
 
 ## 🔗 相关链接
