@@ -2,7 +2,10 @@ from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Bool
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from pgvector.sqlalchemy import Vector
-from .database import Base
+try:
+    from .database import Base
+except ImportError:
+    from database import Base
 
 class HotWheelsModel(Base):
     __tablename__ = "hotwheels_models"
