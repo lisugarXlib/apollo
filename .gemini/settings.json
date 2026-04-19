@@ -1,0 +1,30 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "name": "session-init",
+            "type": "command",
+            "command": "$GEMINI_PROJECT_DIR/.gemini/hooks/session_init.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ],
+    "BeforeTool": [
+      {
+        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "name": "workflow-compliance",
+            "type": "command",
+            "command": "$GEMINI_PROJECT_DIR/.gemini/hooks/workflow_compliance.sh",
+            "timeout": 5000
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,1 @@
+../../hotwheel_project_meta/.gemini/hooks/workflow_compliance.sh
