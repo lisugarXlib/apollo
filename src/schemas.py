@@ -159,3 +159,36 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+# ========================================
+# Admin & Import Schemas
+# ========================================
+
+class ImportHistoryBase(BaseModel):
+    version: str
+    description: Optional[str] = None
+    models_added: int = 0
+    models_updated: int = 0
+    cars_added: int = 0
+    cars_updated: int = 0
+    status: str = "success"
+    error_message: Optional[str] = None
+
+class ImportHistory(ImportHistoryBase):
+    id: int
+    imported_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class ImportSummary(BaseModel):
+    version: str
+    description: Optional[str] = None
+    models_added: int
+    models_updated: int
+    cars_added: int
+    cars_updated: int
+    total_models: int
+    total_cars: int
+    message: str

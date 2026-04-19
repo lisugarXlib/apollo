@@ -101,3 +101,22 @@ class UserGarage(Base):
     # Relationships
     user = relationship("User", back_populates="garage_items")
     car = relationship("HotWheelsCar")
+
+
+class ImportHistory(Base):
+    __tablename__ = "import_history"
+
+    id = Column(Integer, primary_key=True, index=True)
+    version = Column(String, unique=True, index=True, nullable=False)
+    description = Column(Text, nullable=True)
+    imported_at = Column(DateTime, server_default=func.now())
+    
+    # Delta statistics
+    models_added = Column(Integer, default=0)
+    models_updated = Column(Integer, default=0)
+    cars_added = Column(Integer, default=0)
+    cars_updated = Column(Integer, default=0)
+    
+    # Status/Metadata
+    status = Column(String, default="success")  # success, failed
+    error_message = Column(Text, nullable=True)
