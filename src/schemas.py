@@ -134,6 +134,7 @@ class UserGarage(UserGarageBase):
     image_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    car: Optional['HotWheelsCar'] = None
 
     class Config:
         from_attributes = True

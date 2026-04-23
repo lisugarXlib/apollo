@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import func
 from typing import List, Optional
 import uuid
@@ -107,7 +107,10 @@ def read_garage_me(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     """Fetch the current authenticated user's entire garage with optional filters."""
-    query = db.query(models.UserGarage).filter(models.UserGarage.user_id == current_user.id)
+    # Use joinedload to eager load car metadata (like image_url)
+    query = db.query(models.UserGarage)\
+        .options(joinedload(models.UserGarage.car))\
+        .filter(models.UserGarage.user_id == current_user.id)
     
     # Apply filters that require join with HotWheelsCar
     if year or series or color:
@@ -166,7 +169,10 @@ def read_garage_item(
     current_user: models.User = Depends(auth.get_current_user)
 ):
     """Fetch details of a specific item in the garage."""
-    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    item = db.query(models.UserGarage)\
+        .options(joinedload(models.UserGarage.car))\
+        .filter(models.UserGarage.id == item_id).first()
+        
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
         

@@ -1,9 +1,13 @@
 import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
+from dotenv import load_dotenv
 
 # Find the project root dir (one level up from src/) 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Load environment variables from .env
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 # Database URL configuration
 # Priority: Environment variable (DATABASE_URL) > Default SQLite path

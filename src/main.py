@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy.orm import Session
 import os
@@ -13,6 +14,20 @@ from .auth import require_admin
 models.Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title="Argus Hot Wheels API", version="1.0.0")
+
+# Configure CORS
+origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 # Include routers
 app.include_router(auth.router)
@@ -151,7 +166,17 @@ def read_cars(
         query = query.filter(models.HotWheelsCar.country.ilike(f"%{country}%"))
     if model_id is not None:
         query = query.filter(models.HotWheelsCar.model_id == model_id)
+    
     cars_db = query.offset(skip).limit(limit).all()
+
+    # Complete image URLs only if they are relative local paths
+    base_url = os.getenv("BASE_URL", "http://localhost:8000")
+    for car in cars_db:
+        if car.image_url:
+            # If it's a Wikia link or any other absolute URL, leave it alone
+            if not car.image_url.startswith(("http://", "https://")):
+                car.image_url = f"{base_url}/uploads/{car.image_url}"
+            
     return cars_db
 
 @app.get("/cars/{car_id}", response_model=schemas.HotWheelsCar)
