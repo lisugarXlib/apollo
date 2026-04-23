@@ -92,6 +92,7 @@ class UserGarage(Base):
     car_id = Column(String, ForeignKey("hotwheels_cars.id"), nullable=False)
     quantity = Column(Integer, default=0)
     condition = Column(String, nullable=True)  # mint, loose, custom, etc.
+    storage_location = Column(String, nullable=True)  # Physical storage location
     notes = Column(Text, nullable=True)
     image_path = Column(String, nullable=True)
     image_url = Column(String, nullable=True)

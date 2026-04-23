@@ -42,28 +42,65 @@ def create_test_user(email, role="user"):
     token = auth.create_access_token({"sub": user_id, "role": role})
     return token, user_id
 
-def create_test_car(car_id="car1"):
+def create_test_car(car_id="car1", name="Test Car", year="2023", series="HW Turbos"):
     db = TestingSessionLocal()
-    car = models.HotWheelsCar(id=car_id, name="Test Car", year="2023")
+    car = models.HotWheelsCar(id=car_id, name=name, year=year, series=series)
     db.add(car)
     db.commit()
     db.close()
     return car_id
 
 def test_add_to_garage_success():
-    """Test adding a car to garage."""
+    """Test adding a car to garage with storage_location."""
     token, user_id = create_test_user("garage@example.com")
     car_id = create_test_car()
     
     resp = client.post(
         "/garage/",
-        json={"car_id": car_id, "quantity": 2, "condition": "Mint"},
+        json={"car_id": car_id, "quantity": 2, "condition": "Mint", "storage_location": "Box 1"},
         headers={"Authorization": f"Bearer {token}"}
     )
     assert resp.status_code == 201
     assert resp.json()["car_id"] == car_id
     assert resp.json()["quantity"] == 2
+    assert resp.json()["storage_location"] == "Box 1"
     assert resp.json()["user_id"] == user_id
+
+def test_garage_summary_and_completion():
+    """Test the summary and series completion statistics."""
+    token, user_id = create_test_user("stats@example.com")
+    
+    # Create 3 cars in 2 series
+    c1 = create_test_car("c1", "Car 1", "2020", "HW Turbos")
+    c2 = create_test_car("c2", "Car 2", "2021", "HW Turbos")
+    c3 = create_test_car("c3", "Car 3", "2020", "J-Imports")
+    
+    # User owns 2/2 of HW Turbos and 0/1 of J-Imports
+    client.post("/garage/", json={"car_id": c1, "quantity": 1}, headers={"Authorization": f"Bearer {token}"})
+    client.post("/garage/", json={"car_id": c2, "quantity": 5}, headers={"Authorization": f"Bearer {token}"})
+    
+    # 1. Test Summary
+    summary_resp = client.get("/garage/summary", headers={"Authorization": f"Bearer {token}"})
+    assert summary_resp.status_code == 200
+    data = summary_resp.json()
+    assert data["total_cars"] == 6 # 1 + 5
+    assert data["unique_casts"] == 2
+    assert data["top_year"] in ["2020", "2021"] # Both appear once as unique casts, but 2021 has more total quantity
+    
+    # 2. Test Completion
+    comp_resp = client.get("/garage/series-completion", headers={"Authorization": f"Bearer {token}"})
+    assert comp_resp.status_code == 200
+    comp_data = comp_resp.json()
+    
+    # Should see HW Turbos
+    turbos = next(x for x in comp_data if x["series"] == "HW Turbos")
+    assert turbos["owned_count"] == 2
+    assert turbos["total_in_series"] == 2
+    assert turbos["percentage"] == 100.0
+    
+    # Should NOT see J-Imports (not owned at all) or should see with 0% depending on implementation
+    # Current implementation only returns series where the user owns at least one car
+    assert not any(x for x in comp_data if x["series"] == "J-Imports")
 
 def test_add_to_garage_invalid_car():
     """Test adding a non-existent car fails."""

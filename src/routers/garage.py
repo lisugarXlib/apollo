@@ -1,12 +1,74 @@
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
 from sqlalchemy.orm import Session
-from typing import List
+from sqlalchemy import func
+from typing import List, Optional
 import uuid
 import os
 from ..database import get_db
 from .. import models, schemas, auth, storage
 
 router = APIRouter(prefix="/garage", tags=["garage"])
+
+@router.get("/summary", response_model=schemas.GarageSummary)
+def get_garage_summary(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Get a statistical summary of the user's garage."""
+    # Total cars (sum of quantities)
+    total_cars = db.query(func.sum(models.UserGarage.quantity))\
+        .filter(models.UserGarage.user_id == current_user.id).scalar() or 0
+    
+    # Unique casts (count of distinct car_id)
+    unique_casts = db.query(func.count(models.UserGarage.car_id.distinct()))\
+        .filter(models.UserGarage.user_id == current_user.id).scalar() or 0
+        
+    # Top year (year with most cars)
+    top_year_row = db.query(models.HotWheelsCar.year, func.count(models.HotWheelsCar.id))\
+        .join(models.UserGarage, models.UserGarage.car_id == models.HotWheelsCar.id)\
+        .filter(models.UserGarage.user_id == current_user.id)\
+        .group_by(models.HotWheelsCar.year)\
+        .order_by(func.count(models.HotWheelsCar.id).desc())\
+        .first()
+    
+    top_year = top_year_row[0] if top_year_row else None
+    
+    return {
+        "total_cars": int(total_cars),
+        "unique_casts": unique_casts,
+        "top_year": top_year
+    }
+
+@router.get("/series-completion", response_model=List[schemas.SeriesCompletionItem])
+def get_series_completion(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Calculate collection progress per series."""
+    # 1. Get user's car counts per series
+    user_series_counts = db.query(models.HotWheelsCar.series, func.count(models.HotWheelsCar.id))\
+        .join(models.UserGarage, models.UserGarage.car_id == models.HotWheelsCar.id)\
+        .filter(models.UserGarage.user_id == current_user.id)\
+        .group_by(models.HotWheelsCar.series).all()
+        
+    # 2. Get global car counts per series
+    global_series_counts = db.query(models.HotWheelsCar.series, func.count(models.HotWheelsCar.id))\
+        .group_by(models.HotWheelsCar.series).all()
+    
+    global_map = {series: count for series, count in global_series_counts if series}
+    
+    results = []
+    for series, owned_count in user_series_counts:
+        if not series: continue
+        total_in_series = global_map.get(series, 0)
+        results.append({
+            "series": series,
+            "owned_count": owned_count,
+            "total_in_series": total_in_series,
+            "percentage": round((owned_count / total_in_series * 100), 2) if total_in_series > 0 else 0
+        })
+        
+    return sorted(results, key=lambda x: x["percentage"], reverse=True)
 
 @router.get("/", response_model=List[schemas.UserGarage])
 def read_garage_me(
@@ -34,6 +96,7 @@ def add_to_garage(
         car_id=item_in.car_id,
         quantity=item_in.quantity,
         condition=item_in.condition,
+        storage_location=item_in.storage_location,
         notes=item_in.notes
     )
     

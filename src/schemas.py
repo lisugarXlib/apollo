@@ -113,8 +113,9 @@ class User(UserBase):
 
 class UserGarageBase(BaseModel):
     car_id: str
-    quantity: int = 0
+    quantity: int = 1
     condition: Optional[str] = None
+    storage_location: Optional[str] = None
     notes: Optional[str] = None
 
 class UserGarageCreate(UserGarageBase):
@@ -123,6 +124,7 @@ class UserGarageCreate(UserGarageBase):
 class UserGarageUpdate(BaseModel):
     quantity: Optional[int] = None
     condition: Optional[str] = None
+    storage_location: Optional[str] = None
     notes: Optional[str] = None
 
 class UserGarage(UserGarageBase):
@@ -135,6 +137,19 @@ class UserGarage(UserGarageBase):
 
     class Config:
         from_attributes = True
+
+# Statistics / Summary Schemas
+class GarageSummary(BaseModel):
+    total_cars: int
+    unique_casts: int
+    top_year: Optional[str] = None
+
+class SeriesCompletionItem(BaseModel):
+    series: str
+    owned_count: int
+    total_in_series: int
+    percentage: float
+
 
 # Update User forward ref
 User.model_rebuild()
