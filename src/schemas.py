@@ -150,6 +150,12 @@ class SeriesCompletionItem(BaseModel):
     total_in_series: int
     percentage: float
 
+class GarageFilterOptions(BaseModel):
+    years: List[str]
+    series: List[str]
+    colors: List[str]
+    conditions: List[str]
+
 
 # Update User forward ref
 User.model_rebuild()

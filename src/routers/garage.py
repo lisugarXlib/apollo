@@ -70,13 +70,62 @@ def get_series_completion(
         
     return sorted(results, key=lambda x: x["percentage"], reverse=True)
 
-@router.get("/", response_model=List[schemas.UserGarage])
-def read_garage_me(
+@router.get("/filter-options", response_model=schemas.GarageFilterOptions)
+def get_garage_filter_options(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    """Fetch the current authenticated user's entire garage."""
-    return current_user.garage_items
+    """Dynamically extract unique filter options based on user's garage data."""
+    # 1. Years and Series from joined HotWheelsCar
+    base_query = db.query(models.HotWheelsCar)\
+        .join(models.UserGarage, models.UserGarage.car_id == models.HotWheelsCar.id)\
+        .filter(models.UserGarage.user_id == current_user.id)
+    
+    years = [r[0] for r in base_query.with_entities(models.HotWheelsCar.year).distinct().all() if r[0]]
+    series = [r[0] for r in base_query.with_entities(models.HotWheelsCar.series).distinct().all() if r[0]]
+    colors = [r[0] for r in base_query.with_entities(models.HotWheelsCar.color).distinct().all() if r[0]]
+    
+    # 2. Conditions from UserGarage
+    conditions = [r[0] for r in db.query(models.UserGarage.condition)\
+        .filter(models.UserGarage.user_id == current_user.id).distinct().all() if r[0]]
+    
+    return {
+        "years": sorted(years, reverse=True),
+        "series": sorted(series),
+        "colors": sorted(colors),
+        "conditions": sorted(conditions)
+    }
+
+@router.get("/", response_model=List[schemas.UserGarage])
+def read_garage_me(
+    year: Optional[str] = None,
+    series: Optional[str] = None,
+    color: Optional[str] = None,
+    condition: Optional[str] = None,
+    storage_location: Optional[str] = None,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Fetch the current authenticated user's entire garage with optional filters."""
+    query = db.query(models.UserGarage).filter(models.UserGarage.user_id == current_user.id)
+    
+    # Apply filters that require join with HotWheelsCar
+    if year or series or color:
+        query = query.join(models.HotWheelsCar)
+        if year:
+            query = query.filter(models.HotWheelsCar.year == year)
+        if series:
+            query = query.filter(models.HotWheelsCar.series.ilike(f"%{series}%"))
+        if color:
+            query = query.filter(models.HotWheelsCar.color.ilike(f"%{color}%"))
+            
+    # Apply direct UserGarage filters
+    if condition:
+        query = query.filter(models.UserGarage.condition == condition)
+    if storage_location:
+        query = query.filter(models.UserGarage.storage_location.ilike(f"%{storage_location}%"))
+        
+    return query.all()
 
 @router.post("/", response_model=schemas.UserGarage, status_code=status.HTTP_201_CREATED)
 def add_to_garage(
