@@ -145,7 +145,14 @@ class GarageSummary(BaseModel):
     unique_casts: int
     top_year: Optional[str] = None
 
+class AdminStats(BaseModel):
+    total_models: int
+    total_registered_users: int
+    total_cars: int
+    total_series: int
+
 class SeriesCompletionItem(BaseModel):
+
     series: str
     owned_count: int
     total_in_series: int

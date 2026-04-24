@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status, File, UploadFile
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 import shutil
 import os
 import uuid
@@ -81,3 +82,23 @@ def get_import_history(
 ):
     """Fetch the history of data imports."""
     return db.query(models.ImportHistory).order_by(models.ImportHistory.imported_at.desc()).all()
+
+@router.get("/stats", response_model=schemas.AdminStats)
+def get_admin_stats(
+    db: Session = Depends(get_db),
+    admin_user: models.User = Depends(auth.require_admin)
+):
+    """Fetch global statistics for the admin dashboard."""
+    total_models = db.query(func.count(models.HotWheelsModel.id)).scalar() or 0
+    total_registered_users = db.query(func.count(models.User.id)).scalar() or 0
+    total_cars = db.query(func.count(models.HotWheelsCar.id)).scalar() or 0
+    
+    # Distinct count of series from HotWheelsCar
+    total_series = db.query(func.count(models.HotWheelsCar.series.distinct())).scalar() or 0
+    
+    return {
+        "total_models": total_models,
+        "total_registered_users": total_registered_users,
+        "total_cars": total_cars,
+        "total_series": total_series
+    }
