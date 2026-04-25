@@ -155,7 +155,11 @@ def add_to_garage(
     db.add(new_item)
     try:
         db.commit()
-        db.refresh(new_item)
+        # Re-fetch with joinedload to ensure the returned object has car metadata for the UI
+        res = db.query(models.UserGarage)\
+            .options(joinedload(models.UserGarage.car))\
+            .filter(models.UserGarage.id == new_item.id).first()
+        return res
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
@@ -205,8 +209,13 @@ def update_garage_item(
         setattr(item, key, value)
         
     db.commit()
-    db.refresh(item)
-    return item
+    
+    # Re-fetch with joinedload to ensure the returned object has car metadata for the UI
+    updated_item = db.query(models.UserGarage)\
+        .options(joinedload(models.UserGarage.car))\
+        .filter(models.UserGarage.id == item_id).first()
+        
+    return updated_item
 
 @router.delete("/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_garage_item(
