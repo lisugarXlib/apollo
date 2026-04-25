@@ -84,12 +84,14 @@ def get_garage_filter_options(
     years = [r[0] for r in base_query.with_entities(models.HotWheelsCar.year).distinct().all() if r[0]]
     series = [r[0] for r in base_query.with_entities(models.HotWheelsCar.series).distinct().all() if r[0]]
     colors = [r[0] for r in base_query.with_entities(models.HotWheelsCar.color).distinct().all() if r[0]]
+    names = [r[0] for r in base_query.with_entities(models.HotWheelsCar.name).distinct().all() if r[0]]
     
     # 2. Conditions from UserGarage
     conditions = [r[0] for r in db.query(models.UserGarage.condition)\
         .filter(models.UserGarage.user_id == current_user.id).distinct().all() if r[0]]
     
     return {
+        "names": sorted(names),
         "years": sorted(years, reverse=True),
         "series": sorted(series),
         "colors": sorted(colors),
@@ -98,9 +100,12 @@ def get_garage_filter_options(
 
 @router.get("/", response_model=List[schemas.UserGarage])
 def read_garage_me(
+    name: Optional[str] = None,
     year: Optional[str] = None,
     series: Optional[str] = None,
     color: Optional[str] = None,
+    toy_number: Optional[str] = None,
+    base_num: Optional[str] = None,
     condition: Optional[str] = None,
     storage_location: Optional[str] = None,
     db: Session = Depends(get_db),
@@ -113,14 +118,20 @@ def read_garage_me(
         .filter(models.UserGarage.user_id == current_user.id)
     
     # Apply filters that require join with HotWheelsCar
-    if year or series or color:
+    if name or year or series or color or toy_number or base_num:
         query = query.join(models.HotWheelsCar)
+        if name:
+            query = query.filter(models.HotWheelsCar.name.ilike(f"%{name}%"))
         if year:
             query = query.filter(models.HotWheelsCar.year == year)
         if series:
             query = query.filter(models.HotWheelsCar.series.ilike(f"%{series}%"))
         if color:
             query = query.filter(models.HotWheelsCar.color.ilike(f"%{color}%"))
+        if toy_number:
+            query = query.filter(models.HotWheelsCar.toy_number == toy_number)
+        if base_num:
+            query = query.filter(models.HotWheelsCar.base_num.ilike(f"%{base_num}%"))
             
     # Apply direct UserGarage filters
     if condition:
