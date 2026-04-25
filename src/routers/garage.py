@@ -108,6 +108,8 @@ def read_garage_me(
     base_num: Optional[str] = None,
     condition: Optional[str] = None,
     storage_location: Optional[str] = None,
+    sort_by: str = "created_at",
+    order: str = "desc",
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
@@ -118,7 +120,10 @@ def read_garage_me(
         .filter(models.UserGarage.user_id == current_user.id)
     
     # Apply filters that require join with HotWheelsCar
-    if name or year or series or color or toy_number or base_num:
+    # Note: We always join if we sort by car-specific fields
+    needs_car_join = any([name, year, series, color, toy_number, base_num]) or sort_by in ["year", "name"]
+    
+    if needs_car_join:
         query = query.join(models.HotWheelsCar)
         if name:
             query = query.filter(models.HotWheelsCar.name.ilike(f"%{name}%"))
@@ -139,6 +144,20 @@ def read_garage_me(
     if storage_location:
         query = query.filter(models.UserGarage.storage_location.ilike(f"%{storage_location}%"))
         
+    # Dynamic Sorting
+    if sort_by == "year":
+        sort_col = models.HotWheelsCar.year
+    elif sort_by == "name":
+        sort_col = models.HotWheelsCar.name
+    else:
+        # Default to UserGarage.created_at
+        sort_col = models.UserGarage.created_at
+        
+    if order.lower() == "asc":
+        query = query.order_by(sort_col.asc())
+    else:
+        query = query.order_by(sort_col.desc())
+
     return query.all()
 
 @router.post("/", response_model=schemas.UserGarage, status_code=status.HTTP_201_CREATED)

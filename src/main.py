@@ -149,6 +149,8 @@ def read_cars(
     country: Optional[str] = None,
     model_id: Optional[str] = None,
     base_num: Optional[str] = None,
+    sort_by: str = "created_at",
+    order: str = "desc",
     db: Session = Depends(get_db),
 ):
     """Fetch cars with optional filters. All filters are AND-combined."""
@@ -170,6 +172,13 @@ def read_cars(
     if model_id is not None:
         query = query.filter(models.HotWheelsCar.model_id == model_id)
     
+    # Dynamic Sorting
+    sort_col = getattr(models.HotWheelsCar, sort_by, models.HotWheelsCar.created_at)
+    if order.lower() == "asc":
+        query = query.order_by(sort_col.asc())
+    else:
+        query = query.order_by(sort_col.desc())
+
     cars_db = query.offset(skip).limit(limit).all()
 
     # Complete image URLs only if they are relative local paths
