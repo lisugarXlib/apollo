@@ -41,6 +41,7 @@ class HotWheelsCar(Base):
     designer = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
     description = Column(Text, nullable=True)
+    page_url = Column(String, nullable=True)
     image_vector = Column(Vector(512), nullable=True)  # Added for image similarity support
     created_at = Column(DateTime, server_default=func.now())
 

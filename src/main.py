@@ -148,6 +148,7 @@ def read_cars(
     toy_number: Optional[str] = None,
     country: Optional[str] = None,
     model_id: Optional[str] = None,
+    base_num: Optional[str] = None,
     db: Session = Depends(get_db),
 ):
     """Fetch cars with optional filters. All filters are AND-combined."""
@@ -164,6 +165,8 @@ def read_cars(
         query = query.filter(models.HotWheelsCar.toy_number == toy_number)
     if country:
         query = query.filter(models.HotWheelsCar.country.ilike(f"%{country}%"))
+    if base_num:
+        query = query.filter(models.HotWheelsCar.base_num.ilike(f"%{base_num}%"))
     if model_id is not None:
         query = query.filter(models.HotWheelsCar.model_id == model_id)
     

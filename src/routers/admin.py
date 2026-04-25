@@ -102,3 +102,21 @@ def get_admin_stats(
         "total_cars": total_cars,
         "total_series": total_series
     }
+
+@router.get("/filter-options", response_model=schemas.GlobalFilterOptions)
+def get_global_filter_options(
+    db: Session = Depends(get_db),
+    admin_user: models.User = Depends(auth.require_admin)
+):
+    """Fetch all unique filter options from the global database."""
+    names = db.query(models.HotWheelsCar.name).distinct().filter(models.HotWheelsCar.name != None).order_by(models.HotWheelsCar.name).all()
+    years = db.query(models.HotWheelsCar.year).distinct().filter(models.HotWheelsCar.year != None).order_by(models.HotWheelsCar.year).all()
+    series = db.query(models.HotWheelsCar.series).distinct().filter(models.HotWheelsCar.series != None).order_by(models.HotWheelsCar.series).all()
+    colors = db.query(models.HotWheelsCar.color).distinct().filter(models.HotWheelsCar.color != None).order_by(models.HotWheelsCar.color).all()
+    
+    return {
+        "names": [n[0] for n in names],
+        "years": [y[0] for y in years],
+        "series": [s[0] for s in series],
+        "colors": [c[0] for c in colors]
+    }

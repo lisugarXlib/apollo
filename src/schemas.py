@@ -19,6 +19,7 @@ class HotWheelsCarBase(BaseModel):
     designer: Optional[str] = None
     image_url: Optional[str] = None
     description: Optional[str] = None
+    page_url: Optional[str] = None
 
 class HotWheelsCarCreate(HotWheelsCarBase):
     id: Optional[str] = None
@@ -163,6 +164,12 @@ class GarageFilterOptions(BaseModel):
     series: List[str]
     colors: List[str]
     conditions: List[str]
+
+class GlobalFilterOptions(BaseModel):
+    names: List[str]
+    years: List[str]
+    series: List[str]
+    colors: List[str]
 
 
 # Update User forward ref
