@@ -36,4 +36,7 @@ pytest
 
 ## 🔗 相关链接
 - **[项目元管理 (Meta)](../hotwheel_project_meta/)**: 查看需求池与全局规约。
+- **[管理前端 (Hermes)](../hermes/)**: 交互管理界面。
+- **[AI 决策助理 (Athena)](../athena/)**: 智能问答引擎。
 - **[数据采集引擎 (Argus)](../argus/)**: 数据抓取源头。
+- **[自动抢购引擎 (Midas)](../midas/)**: 自动下单终端。
