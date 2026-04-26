@@ -33,7 +33,7 @@ def setup_db():
 def test_verification_flow():
     """Test full registration -> verification flow."""
     # Patch the email backend to avoid actual sending
-    with patch("src.email.ConsoleEmailBackend.send_email") as mock_console:
+    with patch("src.mailer.ConsoleEmailBackend.send_email") as mock_console:
         
         # 1. Register
         reg_resp = client.post(
@@ -69,7 +69,7 @@ def test_invalid_verification_token():
 
 def test_resend_verification():
     """Test resending verification email."""
-    with patch("src.email.ConsoleEmailBackend.send_email") as mock_console:
+    with patch("src.mailer.ConsoleEmailBackend.send_email") as mock_console:
         # Register
         client.post("/auth/register", json={"email": "resend@example.com", "password": "pass"})
         assert mock_console.call_count == 1

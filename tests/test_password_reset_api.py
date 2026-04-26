@@ -46,7 +46,7 @@ def test_password_reset_flow():
     db.close()
     
     # 2. Forgot Password
-    with patch("src.email.ConsoleEmailBackend.send_email") as mock_email:
+    with patch("src.mailer.ConsoleEmailBackend.send_email") as mock_email:
         resp = client.post("/auth/forgot-password", json={"email": email_addr})
         assert resp.status_code == 200
         assert mock_email.called

@@ -5,20 +5,22 @@ from datetime import datetime
 from src.models import HotWheelsModel, HotWheelsCar
 from src.utils.importer import DataPackImporter
 
-def create_mock_sqlite(path):
+def create_mock_sqlite(path, version='v1'):
     """Creates a temporary SQLite file with known data for testing."""
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT, first_year TEXT, created_at TEXT)")
     conn.execute("CREATE TABLE hotwheels_cars (id TEXT PRIMARY KEY, model_id TEXT, name TEXT, year TEXT, color TEXT, created_at TEXT)")
+    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT)")
     
     # Insert initial data
     conn.execute("INSERT INTO hotwheels_models VALUES ('m1', 'Original Model Name', '2020', '2026-01-01 10:00:00')")
     conn.execute("INSERT INTO hotwheels_cars VALUES ('c1', 'm1', 'Original Car Name', '2020', 'Blue', '2026-01-01 10:00:00')")
+    conn.execute("INSERT INTO pack_metadata VALUES (?, 'Test pack')", (version,))
     
     conn.commit()
     conn.close()
 
-def update_mock_sqlite(path):
+def update_mock_sqlite(path, version='v2'):
     """Updates the mock SQLite to test UPSERT (overwrite)."""
     conn = sqlite3.connect(path)
     # Change name of m1 and c1
@@ -26,6 +28,8 @@ def update_mock_sqlite(path):
     conn.execute("UPDATE hotwheels_cars SET name = 'Updated Car Name', color = 'Red' WHERE id = 'c1'")
     # Add a new car
     conn.execute("INSERT INTO hotwheels_cars VALUES ('c2', 'm1', 'New Car', '2021', 'Yellow', '2026-01-02 12:00:00')")
+    # Update version
+    conn.execute("UPDATE pack_metadata SET version = ?", (version,))
     
     conn.commit()
     conn.close()
