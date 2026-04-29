@@ -38,3 +38,19 @@ def db(engine):
     session.close()
     transaction.rollback()
     connection.close()
+
+@pytest.fixture
+def test_user_token():
+    """Provides a valid JWT token for a test user without requiring DB persistence in the fixture itself."""
+    from src import auth
+    import uuid
+    user_id = str(uuid.uuid4())
+    return auth.create_access_token({"sub": user_id, "role": "user"})
+
+@pytest.fixture
+def test_admin_token():
+    """Provides a valid JWT token for an admin user."""
+    from src import auth
+    import uuid
+    user_id = str(uuid.uuid4())
+    return auth.create_access_token({"sub": user_id, "role": "admin"})
