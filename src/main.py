@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from . import models, schemas
 from .database import engine, get_db
-from .routers import auth, users, garage, admin
+from .routers import auth, users, garage, admin, wishlist
 from .auth import require_admin
 
 # Create tables if they don't exist.
@@ -34,6 +34,7 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(garage.router)
 app.include_router(admin.router)
+app.include_router(wishlist.router)
 
 # Mount static files for uploads
 upload_dir = os.getenv("UPLOAD_DIR", "uploads")

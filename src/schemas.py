@@ -140,6 +140,26 @@ class UserGarage(UserGarageBase):
     class Config:
         from_attributes = True
 
+# ========================================
+# UserWishlist Schemas
+# ========================================
+
+class UserWishlistBase(BaseModel):
+    car_id: str
+    notes: Optional[str] = None
+
+class UserWishlistCreate(UserWishlistBase):
+    pass
+
+class UserWishlist(UserWishlistBase):
+    id: str
+    user_id: str
+    created_at: datetime
+    car: Optional['HotWheelsCar'] = None
+
+    class Config:
+        from_attributes = True
+
 # Statistics / Summary Schemas
 class GarageSummary(BaseModel):
     total_cars: int

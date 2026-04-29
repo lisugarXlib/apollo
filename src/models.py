@@ -67,6 +67,7 @@ class User(Base):
     # Relationships
     auth_providers = relationship("UserAuthProvider", back_populates="user", cascade="all, delete-orphan")
     garage_items = relationship("UserGarage", back_populates="user", cascade="all, delete-orphan")
+    wishlist_items = relationship("UserWishlist", back_populates="user", cascade="all, delete-orphan")
 
 
 class UserAuthProvider(Base):
@@ -102,6 +103,20 @@ class UserGarage(Base):
 
     # Relationships
     user = relationship("User", back_populates="garage_items")
+    car = relationship("HotWheelsCar")
+
+
+class UserWishlist(Base):
+    __tablename__ = "user_wishlist"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    car_id = Column(String, ForeignKey("hotwheels_cars.id"), nullable=False)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    # Relationships
+    user = relationship("User", back_populates="wishlist_items")
     car = relationship("HotWheelsCar")
 
 
