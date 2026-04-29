@@ -319,10 +319,16 @@ class WishlistFilterOptions(BaseModel):
     colors: List[str]
 
 class GlobalFilterOptions(BaseModel):
-    names: List[str]
-    years: List[str]
-    series: List[str]
-    colors: List[str]
+    # Car-level suggestions
+    names: List[str] = []
+    years: List[str] = []
+    series: List[str] = []
+    colors: List[str] = []
+    
+    # Model-level suggestions
+    designers: List[str] = []
+    categories: List[str] = []
+    first_years: List[str] = []
 
 
 # Update User forward ref
