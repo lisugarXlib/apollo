@@ -101,7 +101,8 @@ def test_admin_filter_options_all():
     assert len(data["designers"]) == 2
 
 def test_models_sorting_name_asc():
-    response = client.get("/models/?sort_by=name&order=asc")
+    token = get_admin_token()
+    response = client.get("/models/?sort_by=name&order=asc", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     data = response.json()
     assert data[0]["name"] == "Alpha"
@@ -109,7 +110,8 @@ def test_models_sorting_name_asc():
     assert data[2]["name"] == "Gamma"
 
 def test_models_sorting_name_desc():
-    response = client.get("/models/?sort_by=name&order=desc")
+    token = get_admin_token()
+    response = client.get("/models/?sort_by=name&order=desc", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     data = response.json()
     assert data[0]["name"] == "Gamma"
@@ -117,7 +119,8 @@ def test_models_sorting_name_desc():
     assert data[2]["name"] == "Alpha"
 
 def test_models_sorting_year_desc():
-    response = client.get("/models/?sort_by=first_year&order=desc")
+    token = get_admin_token()
+    response = client.get("/models/?sort_by=first_year&order=desc", headers={"Authorization": f"Bearer {token}"})
     assert response.status_code == 200
     data = response.json()
     assert data[0]["first_year"] == "2022"

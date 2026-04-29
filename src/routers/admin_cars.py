@@ -63,7 +63,7 @@ def upload_official_image(
 def list_official_images(
     car_id: str,
     db: Session = Depends(get_db),
-    admin_user: models.User = Depends(auth.require_admin)
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     """List all official images for a car."""
     # Verify car exists

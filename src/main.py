@@ -7,8 +7,8 @@ from typing import List, Optional
 
 from . import models, schemas
 from .database import engine, get_db
-from .routers import auth, users, garage, admin, wishlist, images, admin_cars
-from .auth import require_admin
+from .routers import auth as auth_router, users, garage, admin, wishlist, images, admin_cars
+from .auth import require_admin, get_current_user
 
 # Create tables if they don't exist.
 models.Base.metadata.create_all(bind=engine)
@@ -30,7 +30,7 @@ app.add_middleware(
 )
 
 # Include routers
-app.include_router(auth.router)
+app.include_router(auth_router.router)
 app.include_router(users.router)
 app.include_router(garage.router)
 app.include_router(admin.router)
@@ -63,6 +63,7 @@ def read_models(
     sort_by: str = "name",
     order: str = "asc",
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     """Fetch models with optional filters. All filters are AND-combined. Supports sorting."""
     query = db.query(models.HotWheelsModel)
@@ -90,7 +91,11 @@ def read_models(
     return models_db
 
 @app.get("/models/{model_id}", response_model=schemas.HotWheelsModelWithCars)
-def read_model(model_id: str, db: Session = Depends(get_db)):
+def read_model(
+    model_id: str, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     """Fetch a single Hot Wheels model by ID, including its associated cars."""
     model_db = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
     if not model_db:
@@ -98,7 +103,13 @@ def read_model(model_id: str, db: Session = Depends(get_db)):
     return model_db
 
 @app.get("/models/{model_id}/cars", response_model=List[schemas.HotWheelsCar])
-def read_model_cars(model_id: str, sort_by: str = "year", order: str = "asc", db: Session = Depends(get_db)):
+def read_model_cars(
+    model_id: str, 
+    sort_by: str = "year", 
+    order: str = "asc", 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
     """Fetch all cars belonging to a specific model. Supports sorting, defaults to year ascending."""
     model_db = db.query(models.HotWheelsModel).filter(models.HotWheelsModel.id == model_id).first()
     if not model_db:
@@ -169,6 +180,7 @@ def read_cars(
     sort_by: str = "created_at",
     order: str = "desc",
     db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
 ):
     """Fetch cars with optional filters. All filters are AND-combined."""
     query = db.query(models.HotWheelsCar)
@@ -200,7 +212,11 @@ def read_cars(
     return cars_db
 
 @app.get("/cars/{car_id}", response_model=schemas.HotWheelsCar)
-def read_car(car_id: str, db: Session = Depends(get_db)):
+def read_car(
+    car_id: str, 
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
     """Fetch a single Hot Wheels car record by ID."""
     car_db = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == car_id).first()
     if not car_db:

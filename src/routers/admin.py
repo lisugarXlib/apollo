@@ -86,7 +86,7 @@ def get_import_history(
 @router.get("/stats", response_model=schemas.AdminStats)
 def get_admin_stats(
     db: Session = Depends(get_db),
-    admin_user: models.User = Depends(auth.require_admin)
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     """Fetch global statistics for the admin dashboard."""
     total_models = db.query(func.count(models.HotWheelsModel.id)).scalar() or 0
@@ -96,18 +96,23 @@ def get_admin_stats(
     # Distinct count of series from HotWheelsCar
     total_series = db.query(func.count(models.HotWheelsCar.series.distinct())).scalar() or 0
     
-    return {
+    result = {
         "total_models": total_models,
         "total_registered_users": total_registered_users,
         "total_cars": total_cars,
         "total_series": total_series
     }
 
+    if current_user.role != "admin":
+        result["total_registered_users"] = 0
+
+    return result
+
 @router.get("/filter-options", response_model=schemas.GlobalFilterOptions)
 def get_global_filter_options(
     type: str = "cars",
     db: Session = Depends(get_db),
-    admin_user: models.User = Depends(auth.require_admin)
+    current_user: models.User = Depends(auth.get_current_user)
 ):
     """
     Fetch all unique filter options from the global database based on type.

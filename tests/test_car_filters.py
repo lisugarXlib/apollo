@@ -36,6 +36,10 @@ def setup_db():
     app.dependency_overrides[get_db] = override_get_db
     
     db = TestingSessionLocal()
+    # Seed a user for authentication
+    user = models.User(id="test-user", email="test@example.com", role="user", is_active=True)
+    db.add(user)
+    
     # Seed a model
     model = models.HotWheelsModel(id="test-model-id", name="Test Model", page_url="http://test/model1", category="Truck", designer="Jun Imai")
     db.add(model)
@@ -65,15 +69,20 @@ def setup_db():
 class TestCarFilters:
     """Test GET /cars/ with various filter parameters."""
 
+    @pytest.fixture(autouse=True)
+    def setup_token(self):
+        from src import auth
+        self.token = auth.create_access_token({"sub": "test-user", "role": "user"})
+
     def test_no_filter(self):
         """Without filters, should return all 5 cars."""
-        response = client.get("/cars/")
+        response = client.get("/cars/", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         assert len(response.json()) == 5
 
     def test_filter_by_year(self):
         """Filter by year=2026 should return 4 cars."""
-        response = client.get("/cars/?year=2026")
+        response = client.get("/cars/?year=2026", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 4
@@ -81,7 +90,7 @@ class TestCarFilters:
 
     def test_filter_by_color(self):
         """Filter by color=Blue (fuzzy) should return 3 cars."""
-        response = client.get("/cars/?color=Blue")
+        response = client.get("/cars/?color=Blue", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 3
@@ -89,7 +98,7 @@ class TestCarFilters:
 
     def test_filter_by_name(self):
         """Filter by name=Mustang (fuzzy) should return 3 Mustang cars."""
-        response = client.get("/cars/?name=Mustang")
+        response = client.get("/cars/?name=Mustang", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 3
@@ -97,7 +106,7 @@ class TestCarFilters:
 
     def test_filter_by_series(self):
         """Filter by series=Euro (fuzzy) should return 3 HW Euro cars."""
-        response = client.get("/cars/?series=Euro")
+        response = client.get("/cars/?series=Euro", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 3
@@ -105,7 +114,7 @@ class TestCarFilters:
 
     def test_filter_by_toy_number(self):
         """Filter by exact toy_number should return 1 car."""
-        response = client.get("/cars/?toy_number=JJJ03")
+        response = client.get("/cars/?toy_number=JJJ03", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 1
@@ -113,20 +122,20 @@ class TestCarFilters:
 
     def test_filter_by_country(self):
         """Filter by country=Malaysia (fuzzy) should return 3 cars."""
-        response = client.get("/cars/?country=Malaysia")
+        response = client.get("/cars/?country=Malaysia", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 3
 
     def test_filter_by_model_id(self):
         """Filter by model_id=1 should return all 5 cars (all belong to model 1)."""
-        response = client.get("/cars/?model_id=test-model-id")
+        response = client.get("/cars/?model_id=test-model-id", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         assert len(response.json()) == 5
 
     def test_combined_year_and_color(self):
         """Combine year=2026 + color=Blue should return 2 cars."""
-        response = client.get("/cars/?year=2026&color=Blue")
+        response = client.get("/cars/?year=2026&color=Blue", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 2
@@ -134,7 +143,7 @@ class TestCarFilters:
 
     def test_combined_name_year_color(self):
         """Combine name=Mustang + year=2026 + color=Red should return 1 car."""
-        response = client.get("/cars/?name=Mustang&year=2026&color=Red")
+        response = client.get("/cars/?name=Mustang&year=2026&color=Red", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         data = response.json()
         assert len(data) == 1
@@ -143,16 +152,16 @@ class TestCarFilters:
 
     def test_no_results(self):
         """Filter with impossible combination should return empty list."""
-        response = client.get("/cars/?year=1900")
+        response = client.get("/cars/?year=1900", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         assert len(response.json()) == 0
 
     def test_pagination_with_filter(self):
         """Pagination should work with filters."""
-        response = client.get("/cars/?year=2026&limit=2&skip=0")
+        response = client.get("/cars/?year=2026&limit=2&skip=0", headers={"Authorization": f"Bearer {self.token}"})
         assert response.status_code == 200
         assert len(response.json()) == 2
 
-        response2 = client.get("/cars/?year=2026&limit=2&skip=2")
+        response2 = client.get("/cars/?year=2026&limit=2&skip=2", headers={"Authorization": f"Bearer {self.token}"})
         assert response2.status_code == 200
         assert len(response2.json()) == 2
