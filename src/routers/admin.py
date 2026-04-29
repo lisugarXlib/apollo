@@ -105,18 +105,40 @@ def get_admin_stats(
 
 @router.get("/filter-options", response_model=schemas.GlobalFilterOptions)
 def get_global_filter_options(
+    type: str = "cars",
     db: Session = Depends(get_db),
     admin_user: models.User = Depends(auth.require_admin)
 ):
-    """Fetch all unique filter options from the global database."""
-    names = db.query(models.HotWheelsCar.name).distinct().filter(models.HotWheelsCar.name != None).order_by(models.HotWheelsCar.name).all()
-    years = db.query(models.HotWheelsCar.year).distinct().filter(models.HotWheelsCar.year != None).order_by(models.HotWheelsCar.year).all()
-    series = db.query(models.HotWheelsCar.series).distinct().filter(models.HotWheelsCar.series != None).order_by(models.HotWheelsCar.series).all()
-    colors = db.query(models.HotWheelsCar.color).distinct().filter(models.HotWheelsCar.color != None).order_by(models.HotWheelsCar.color).all()
+    """
+    Fetch all unique filter options from the global database based on type.
+    'cars' (default): returns car suggestions (name, year, series, color).
+    'models': returns model suggestions (designer, category, first_year).
+    'all': returns both.
+    """
+    result = {}
     
-    return {
-        "names": [n[0] for n in names],
-        "years": [y[0] for y in years],
-        "series": [s[0] for s in series],
-        "colors": [c[0] for c in colors]
-    }
+    if type in ["cars", "all"]:
+        names = db.query(models.HotWheelsCar.name).distinct().filter(models.HotWheelsCar.name != None).order_by(models.HotWheelsCar.name).all()
+        years = db.query(models.HotWheelsCar.year).distinct().filter(models.HotWheelsCar.year != None).order_by(models.HotWheelsCar.year).all()
+        series = db.query(models.HotWheelsCar.series).distinct().filter(models.HotWheelsCar.series != None).order_by(models.HotWheelsCar.series).all()
+        colors = db.query(models.HotWheelsCar.color).distinct().filter(models.HotWheelsCar.color != None).order_by(models.HotWheelsCar.color).all()
+        
+        result.update({
+            "names": [n[0] for n in names],
+            "years": [y[0] for y in years],
+            "series": [s[0] for s in series],
+            "colors": [c[0] for c in colors]
+        })
+        
+    if type in ["models", "all"]:
+        designers = db.query(models.HotWheelsModel.designer).distinct().filter(models.HotWheelsModel.designer != None).order_by(models.HotWheelsModel.designer).all()
+        categories = db.query(models.HotWheelsModel.category).distinct().filter(models.HotWheelsModel.category != None).order_by(models.HotWheelsModel.category).all()
+        first_years = db.query(models.HotWheelsModel.first_year).distinct().filter(models.HotWheelsModel.first_year != None).order_by(models.HotWheelsModel.first_year).all()
+        
+        result.update({
+            "designers": [d[0] for d in designers],
+            "categories": [c[0] for c in categories],
+            "first_years": [f[0] for f in first_years]
+        })
+        
+    return result

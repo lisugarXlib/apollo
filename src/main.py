@@ -60,9 +60,11 @@ def read_models(
     category: Optional[str] = None,
     designer: Optional[str] = None,
     first_year: Optional[str] = None,
+    sort_by: str = "name",
+    order: str = "asc",
     db: Session = Depends(get_db),
 ):
-    """Fetch models with optional filters. All filters are AND-combined."""
+    """Fetch models with optional filters. All filters are AND-combined. Supports sorting."""
     query = db.query(models.HotWheelsModel)
     if name:
         query = query.filter(models.HotWheelsModel.name.ilike(f"%{name}%"))
@@ -72,6 +74,18 @@ def read_models(
         query = query.filter(models.HotWheelsModel.designer.ilike(f"%{designer}%"))
     if first_year:
         query = query.filter(models.HotWheelsModel.first_year == first_year)
+    
+    # Dynamic Sorting
+    if hasattr(models.HotWheelsModel, sort_by):
+        sort_col = getattr(models.HotWheelsModel, sort_by)
+        if order.lower() == "desc":
+            query = query.order_by(sort_col.desc())
+        else:
+            query = query.order_by(sort_col.asc())
+    else:
+        # Default sort
+        query = query.order_by(models.HotWheelsModel.name.asc())
+
     models_db = query.offset(skip).limit(limit).all()
     return models_db
 
