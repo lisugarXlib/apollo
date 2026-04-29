@@ -126,3 +126,23 @@ def test_upload_image_invalid_type():
     )
     assert resp.status_code == 400
     assert "Invalid image type" in resp.json()["detail"]
+
+def test_upload_image_too_large():
+    """Test that files larger than 5MB are rejected."""
+    token, user_id = create_test_user("bigfile@example.com")
+    item_id = create_test_garage_item(user_id)
+    
+    # Create a "large" file by seeking
+    # We don't actually need to fill it with 5MB of data in memory if we use a mock-like approach,
+    # but TestClient will send it. 5MB is small enough to actually create.
+    large_content = b"0" * (5 * 1024 * 1024 + 1)
+    file = io.BytesIO(large_content)
+    
+    resp = client.post(
+        f"/garage/{item_id}/image",
+        files={"file": ("too_big.jpg", file, "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    
+    assert resp.status_code == 413
+    assert "File too large" in resp.json()["detail"]

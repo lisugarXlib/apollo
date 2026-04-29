@@ -226,3 +226,21 @@ def test_admin_car_image_workflow():
     assert len(resp.json()) == 1
     abs_path1 = os.path.join("test_uploads_mgmt", img1_data["image_path"])
     assert not os.path.exists(abs_path1)
+
+def test_admin_car_image_too_large():
+    """Test that official car images larger than 5MB are rejected."""
+    admin_token, _ = create_test_user("admin_big@example.com", role="admin")
+    _, user_id = create_test_user("user_big@example.com", role="user")
+    _, car_id = create_test_garage_item(user_id)
+    
+    large_content = b"0" * (5 * 1024 * 1024 + 1)
+    file = io.BytesIO(large_content)
+    
+    resp = client.post(
+        f"/admin/cars/{car_id}/image",
+        files={"file": ("too_big_admin.jpg", file, "image/jpeg")},
+        headers={"Authorization": f"Bearer {admin_token}"}
+    )
+    
+    assert resp.status_code == 413
+    assert "File too large" in resp.json()["detail"]

@@ -394,7 +394,15 @@ def upload_garage_image(
     if item.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
     
-    # 2. Validate file type
+    # 2. Validate file size (max 5MB)
+    MAX_FILE_SIZE = 5 * 1024 * 1024
+    if file.size > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"File too large. Maximum size is {MAX_FILE_SIZE // (1024 * 1024)}MB."
+        )
+
+    # 3. Validate file type
     allowed_types = ["image/jpeg", "image/png", "image/webp"]
     if file.content_type not in allowed_types:
         raise HTTPException(
