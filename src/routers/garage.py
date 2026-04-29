@@ -378,7 +378,7 @@ def delete_garage_item(
     db.commit()
     return None
 
-@router.post("/{item_id}/image", response_model=schemas.UserGarage)
+@router.post("/{item_id}/image", response_model=schemas.GarageImage)
 def upload_garage_image(
     item_id: str,
     file: UploadFile = File(...),
@@ -391,7 +391,7 @@ def upload_garage_image(
     if not item:
         raise HTTPException(status_code=404, detail="Item not found")
     
-    if item.user_id != current_user.id and current_user.role != "admin":
+    if item.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not authorized")
     
     # 2. Validate file type
@@ -405,18 +405,108 @@ def upload_garage_image(
     # 3. Save to storage
     backend = storage.get_storage_backend()
     
-    # Cleanup previous image if it exists
-    if item.image_path:
-        backend.delete_file(item.image_path)
-        
-    rel_path = backend.save_file(file, sub_dir=f"garage/{current_user.id}")
+    # Path: cars/{car_id}/garage/{user_id}/{filename}
+    rel_path = backend.save_file(file, sub_dir=f"cars/{item.car_id}/garage/{current_user.id}")
     
-    # 4. Update DB
-    item.image_path = rel_path
-    # In production, this URL should be derived from a CDN or static mount configuration
-    base_url = os.getenv("BASE_URL", "http://localhost:8000")
-    item.image_url = f"{base_url}/uploads/{rel_path}"
+    # 4. Set as non-default by default (user can set it later)
+    is_default = False
+
+    # 5. Create GarageImage entry
+    new_image = models.GarageImage(
+        id=str(uuid.uuid4()),
+        garage_item_id=item_id,
+        car_id=item.car_id,
+        user_id=current_user.id,
+        image_path=rel_path,
+        is_default=is_default
+    )
     
+    db.add(new_image)
     db.commit()
-    db.refresh(item)
-    return item
+    db.refresh(new_image)
+    return new_image
+
+@router.get("/{item_id}/images", response_model=List[schemas.GarageImage])
+def list_garage_images(
+    item_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """List all images for a specific garage item."""
+    # Verify ownership
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    return db.query(models.GarageImage).filter(models.GarageImage.garage_item_id == item_id).all()
+
+@router.put("/{item_id}/images/{image_id}/default", response_model=schemas.GarageImage)
+def set_default_garage_image(
+    item_id: str,
+    image_id: str,
+    is_default: bool = True,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Set or unset a specific image as default for a garage item."""
+    # Verify ownership of the item
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if item.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    # Verify the image exists and belongs to this item
+    image = db.query(models.GarageImage).filter(
+        models.GarageImage.id == image_id,
+        models.GarageImage.garage_item_id == item_id
+    ).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    # If setting as default, unset other defaults for this item
+    if is_default:
+        db.query(models.GarageImage).filter(
+            models.GarageImage.garage_item_id == item_id,
+            models.GarageImage.id != image_id
+        ).update({"is_default": False})
+    
+    # Set/unset this one as default
+    image.is_default = is_default
+    db.commit()
+    db.refresh(image)
+    return image
+
+@router.delete("/{item_id}/images/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_garage_image(
+    item_id: str,
+    image_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Delete an image from a garage item."""
+    # Verify ownership
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if item.user_id != current_user.id and current_user.role != "admin":
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    # Verify image exists
+    image = db.query(models.GarageImage).filter(
+        models.GarageImage.id == image_id,
+        models.GarageImage.garage_item_id == item_id
+    ).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+    
+    # Delete from storage
+    backend = storage.get_storage_backend()
+    backend.delete_file(image.image_path)
+    
+    # Delete from DB
+    db.delete(image)
+    db.commit()
+    return None

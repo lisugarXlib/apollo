@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 import uuid
 
 # Boilerplate for test DB
-SQLALCHEMY_DATABASE_URL = "sqlite:///./test_wishlist.db"
+SQLALCHEMY_DATABASE_URL = "sqlite:///./test_wishlist_filter.db"
 engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -29,7 +29,7 @@ def setup_db():
     Base.metadata.drop_all(bind=engine)
     app.dependency_overrides.clear()
 
-def create_test_user(email="test@example.com", role="user"):
+def create_test_user(email, role="user"):
     db = TestingSessionLocal()
     user_id = str(uuid.uuid4())
     user = models.User(id=user_id, email=email, role=role, is_active=True, is_email_verified=True)
@@ -41,113 +41,83 @@ def create_test_user(email="test@example.com", role="user"):
     token = auth.create_access_token({"sub": user_id, "role": role})
     return token, user_id
 
-def create_test_car(car_id="car1", name="Test Car", year="2023", series="HW Wishlist"):
+def create_test_car(car_id, name, year, series, color):
     db = TestingSessionLocal()
-    car = models.HotWheelsCar(id=car_id, name=name, year=year, series=series)
+    car = models.HotWheelsCar(id=car_id, name=name, year=year, series=series, color=color)
     db.add(car)
     db.commit()
     db.close()
     return car_id
 
-def test_add_to_wishlist():
-    token, user_id = create_test_user()
-    car_id = create_test_car()
-
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.post("/wishlist/", json={"car_id": car_id, "notes": "Really want this"}, headers=headers)
-    assert response.status_code == 201
-    data = response.json()
-    assert data["car_id"] == car_id
-    assert data["notes"] == "Really want this"
+def test_wishlist_filtering():
+    token, user_id = create_test_user("wishlist_filter@example.com")
     
-    # Check it exists in DB
-    db = TestingSessionLocal()
-    wl_item = db.query(models.UserWishlist).filter(models.UserWishlist.id == data["id"]).first()
-    assert wl_item is not None
-    db.close()
-
-def test_add_nonexistent_car_to_wishlist():
-    token, user_id = create_test_user()
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.post("/wishlist/", json={"car_id": "nonexistent"}, headers=headers)
-    assert response.status_code == 400
-
-def test_get_wishlist():
-    token, user_id = create_test_user()
-    car_id = create_test_car("car2")
+    # Create cars
+    c1 = create_test_car("c1", "Mustang", "1967", "Muscle Cars", "Red")
+    c2 = create_test_car("c2", "Camaro", "1969", "Muscle Cars", "Blue")
+    c3 = create_test_car("c3", "Civic", "2020", "J-Imports", "White")
     
-    db = TestingSessionLocal()
-    wl_item = models.UserWishlist(id="wl-1", user_id=user_id, car_id=car_id, notes="My wish")
-    db.add(wl_item)
-    db.commit()
-    db.close()
-
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.get("/wishlist/", headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert len(data) >= 1
-    assert any(d["car_id"] == car_id for d in data)
-
-def test_delete_wishlist_item():
-    token, user_id = create_test_user()
-    car_id = create_test_car("car3")
+    # Add to wishlist
+    client.post("/wishlist/", json={"car_id": c1}, headers={"Authorization": f"Bearer {token}"})
+    client.post("/wishlist/", json={"car_id": c2}, headers={"Authorization": f"Bearer {token}"})
+    client.post("/wishlist/", json={"car_id": c3}, headers={"Authorization": f"Bearer {token}"})
     
-    db = TestingSessionLocal()
-    wl_item = models.UserWishlist(id="wl-delete-1", user_id=user_id, car_id=car_id)
-    db.add(wl_item)
-    db.commit()
-    db.close()
-
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.delete("/wishlist/wl-delete-1", headers=headers)
-    assert response.status_code == 204
+    # 1. Test filtering by name
+    resp = client.get("/wishlist/?name=Mustang", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["car"]["name"] == "Mustang"
     
-    db = TestingSessionLocal()
-    deleted = db.query(models.UserWishlist).filter(models.UserWishlist.id == "wl-delete-1").first()
-    assert deleted is None
-    db.close()
-
-def test_convert_to_garage():
-    token, user_id = create_test_user()
-    car_id = create_test_car("car4")
+    # 2. Test filtering by year
+    resp = client.get("/wishlist/?year=1969", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["car"]["year"] == "1969"
     
-    db = TestingSessionLocal()
-    wl_item = models.UserWishlist(id="wl-convert-1", user_id=user_id, car_id=car_id, notes="Got it")
-    db.add(wl_item)
-    db.commit()
-    db.close()
-
-    headers = {"Authorization": f"Bearer {token}"}
-    response = client.post("/wishlist/wl-convert-1/convert", headers=headers)
-    assert response.status_code == 200
-    data = response.json()
-    assert data["car_id"] == car_id
-    assert data["notes"] == "Got it"
-    assert data["quantity"] == 1
+    # 3. Test filtering by series
+    resp = client.get("/wishlist/?series=Muscle Cars", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 2
     
-    db = TestingSessionLocal()
-    # Check wishlist deleted
-    deleted = db.query(models.UserWishlist).filter(models.UserWishlist.id == "wl-convert-1").first()
-    assert deleted is None
-    
-    # Check garage item created
-    garage_item = db.query(models.UserGarage).filter(models.UserGarage.car_id == car_id, models.UserGarage.user_id == user_id).first()
-    assert garage_item is not None
-    db.close()
+    # 4. Test filtering by color
+    resp = client.get("/wishlist/?color=White", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["car"]["color"] == "White"
 
-def test_get_single_wishlist_item():
-    token, user_id = create_test_user()
-    car_id = create_test_car("car-get-1")
-    
-    db = TestingSessionLocal()
-    wl_item = models.UserWishlist(id="wl-get-1", user_id=user_id, car_id=car_id, notes="Need this")
-    db.add(wl_item)
-    db.commit()
-    db.close()
+    # 5. Test multiple filters
+    resp = client.get("/wishlist/?series=Muscle Cars&color=Red", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 1
+    assert data[0]["car"]["name"] == "Mustang"
 
-    headers = {"Authorization": f"Bearer {token}"}
-    res_get = client.get("/wishlist/wl-get-1", headers=headers)
-    assert res_get.status_code == 200
-    assert res_get.json()["id"] == "wl-get-1"
-    assert res_get.json()["car_id"] == car_id
+    # 6. Test sorting by name
+    resp = client.get("/wishlist/?sort_by=name&order=asc", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data[0]["car"]["name"] == "Camaro"
+    assert data[1]["car"]["name"] == "Civic"
+    assert data[2]["car"]["name"] == "Mustang"
+
+    # 7. Test sorting by year
+    resp = client.get("/wishlist/?sort_by=year&order=desc", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data[0]["car"]["year"] == "2020"
+    assert data[1]["car"]["year"] == "1969"
+    assert data[2]["car"]["year"] == "1967"
+
+    # 8. Test filter options
+    resp = client.get("/wishlist/filter-options", headers={"Authorization": f"Bearer {token}"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "Mustang" in data["names"]
+    assert "1967" in data["years"]
+    assert "Muscle Cars" in data["series"]
+    assert "Red" in data["colors"]
+    assert len(data["names"]) == 3

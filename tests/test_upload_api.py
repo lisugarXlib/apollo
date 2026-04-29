@@ -90,6 +90,7 @@ def test_upload_image_success():
     data = resp.json()
     assert "image_path" in data
     assert data["image_url"].endswith(".jpg")
+    assert data["is_default"] is False
     
     # Verify file existence in the test uploads directory
     rel_path = data["image_path"]

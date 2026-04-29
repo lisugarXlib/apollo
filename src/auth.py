@@ -66,9 +66,15 @@ def verify_timed_token(token: str, max_age: int = 86400) -> Optional[Any]:
 
 # OAuth2 scheme for token extraction
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+# Optional version that doesn't raise 401 automatically
+oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
     """Dependency to get the current authenticated user from JWT."""
+    return get_user_from_token(token, db)
+
+def get_user_from_token(token: str, db: Session) -> models.User:
+    """Helper to get user from a raw token string."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -90,6 +96,24 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inactive user")
         
     return user
+
+def get_current_user_optional_token(
+    token_header: Optional[str] = Depends(oauth2_scheme_optional), 
+    token: Optional[str] = None,
+    db: Session = Depends(get_db)
+) -> models.User:
+    """
+    Dependency that accepts token from Authorization header OR 'token' query parameter.
+    Useful for <img> tags which cannot easily send headers.
+    """
+    final_token = token_header or token
+    if not final_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return get_user_from_token(final_token, db)
 
 def require_admin(current_user: models.User = Depends(get_current_user)) -> models.User:
     """Dependency to ensure the current user has admin role."""
