@@ -34,6 +34,25 @@ def get_wishlist_items(
     items = query.offset(skip).limit(limit).all()
     return items
 
+@router.get("/{item_id}", response_model=schemas.UserWishlist)
+def get_wishlist_item(
+    item_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Get a specific wishlist item by ID."""
+    item = db.query(models.UserWishlist)\
+        .options(joinedload(models.UserWishlist.car))\
+        .filter(models.UserWishlist.id == item_id).first()
+        
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Wishlist item not found")
+        
+    if item.user_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to view this item")
+        
+    return item
+
 @router.post("/", response_model=schemas.UserWishlist, status_code=status.HTTP_201_CREATED)
 def add_to_wishlist(
     item_in: schemas.UserWishlistCreate,
