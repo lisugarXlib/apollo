@@ -159,6 +159,22 @@ class SeriesCompletionItem(BaseModel):
     total_in_series: int
     percentage: float
 
+class SeriesDetailCar(BaseModel):
+    id: str
+    name: str
+    year: Optional[str] = None
+    color: Optional[str] = None
+    toy_number: Optional[str] = None
+    image_url: Optional[str] = None
+    owned: bool
+
+class SeriesDetailResult(BaseModel):
+    series: str
+    total_in_series: int
+    owned_count: int
+    percentage: float
+    cars: List[SeriesDetailCar] = []
+
 class ModelCompletionCar(BaseModel):
     id: str
     name: str

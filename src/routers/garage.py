@@ -70,6 +70,55 @@ def get_series_completion(
         
     return sorted(results, key=lambda x: x["percentage"], reverse=True)
 
+@router.get("/series-detail", response_model=schemas.SeriesDetailResult)
+def get_series_detail(
+    series: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Get all cars in a series with per-car owned status for the current user."""
+    all_cars = db.query(models.HotWheelsCar)\
+        .filter(models.HotWheelsCar.series == series)\
+        .order_by(models.HotWheelsCar.year, models.HotWheelsCar.toy_number)\
+        .all()
+
+    if not all_cars:
+        raise HTTPException(status_code=404, detail="Series not found")
+
+    owned_car_ids = {
+        row.car_id
+        for row in db.query(models.UserGarage.car_id)\
+            .join(models.HotWheelsCar, models.HotWheelsCar.id == models.UserGarage.car_id)\
+            .filter(
+                models.UserGarage.user_id == current_user.id,
+                models.HotWheelsCar.series == series
+            ).all()
+    }
+
+    total = len(all_cars)
+    owned = len(owned_car_ids)
+
+    cars_out = [
+        {
+            "id": car.id,
+            "name": car.name,
+            "year": car.year,
+            "color": car.color,
+            "toy_number": car.toy_number,
+            "image_url": car.image_url,
+            "owned": car.id in owned_car_ids,
+        }
+        for car in all_cars
+    ]
+
+    return {
+        "series": series,
+        "total_in_series": total,
+        "owned_count": owned,
+        "percentage": round((owned / total * 100), 2) if total > 0 else 0.0,
+        "cars": cars_out,
+    }
+
 @router.get("/model-completion", response_model=schemas.ModelCompletionResult)
 def get_model_completion(
     model_id: str,
