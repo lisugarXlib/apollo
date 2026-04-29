@@ -1,6 +1,7 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field, Field
 from typing import Optional, List
 from datetime import datetime
+from .storage import get_storage_backend
 
 # ========================================
 # HotWheelsCar Schemas
@@ -17,7 +18,7 @@ class HotWheelsCarBase(BaseModel):
     base_num: Optional[str] = None
     country: Optional[str] = None
     designer: Optional[str] = None
-    image_url: Optional[str] = None
+    raw_image_url: Optional[str] = Field(default=None, alias="image_url")
     description: Optional[str] = None
     page_url: Optional[str] = None
 
@@ -32,6 +33,74 @@ class HotWheelsCar(HotWheelsCarBase):
     id: str
     model_id: Optional[str] = None
     created_at: Optional[datetime] = None
+    images: List['CarImage'] = []
+
+    @computed_field
+    @property
+    def image_url(self) -> Optional[str]:
+        # 1. Try to find a default image in the 'images' list
+        default_img = next((img for img in self.images if img.is_default), None)
+        if default_img:
+            return default_img.image_url
+        
+        # 2. Fallback to the original image_url from the DB
+        url = self.raw_image_url
+        if url and not url.startswith(("http://", "https://")):
+            # If it's a relative path, use storage backend to get full URL
+            return get_storage_backend().get_file_url(url)
+        return url
+
+    class Config:
+        from_attributes = True
+
+# ========================================
+# Image Schemas
+# ========================================
+
+class CarImageBase(BaseModel):
+    car_id: str
+    is_default: bool = False
+    source: Optional[str] = None
+
+class CarImageCreate(CarImageBase):
+    pass
+
+class CarImage(CarImageBase):
+    id: str
+    image_path: Optional[str] = None
+    external_url: Optional[str] = None
+    created_at: datetime
+
+    @computed_field
+    def image_url(self) -> Optional[str]:
+        if self.external_url:
+            return self.external_url
+        if self.image_path:
+            # For admin/official images, is_private=False
+            return get_storage_backend().get_file_url(self.image_path, is_private=False)
+        return None
+
+    class Config:
+        from_attributes = True
+
+class GarageImageBase(BaseModel):
+    garage_item_id: str
+    car_id: str
+    is_default: bool = False
+
+class GarageImageCreate(GarageImageBase):
+    pass
+
+class GarageImage(GarageImageBase):
+    id: str
+    user_id: str
+    image_path: str
+    created_at: datetime
+
+    @computed_field
+    def image_url(self) -> str:
+        # Garage images are private
+        return get_storage_backend().get_file_url(self.image_path, is_private=True)
 
     class Config:
         from_attributes = True
@@ -118,6 +187,7 @@ class UserGarageBase(BaseModel):
     condition: Optional[str] = None
     storage_location: Optional[str] = None
     notes: Optional[str] = None
+    raw_image_url: Optional[str] = Field(default=None, alias="image_url")
 
 class UserGarageCreate(UserGarageBase):
     pass
@@ -132,10 +202,32 @@ class UserGarage(UserGarageBase):
     id: str
     user_id: str
     image_path: Optional[str] = None
-    image_url: Optional[str] = None
     created_at: datetime
     updated_at: datetime
     car: Optional['HotWheelsCar'] = None
+    images: List[GarageImage] = []
+
+    @computed_field
+    @property
+    def image_url(self) -> Optional[str]:
+        # 1. Try to find a default image in the 'images' list (user-uploaded)
+        default_img = next((img for img in self.images if img.is_default), None)
+        if default_img:
+            return default_img.image_url
+        
+        # 2. Fallback to the original image_url from the DB (manual override/legacy)
+        if self.raw_image_url:
+            url = self.raw_image_url
+            if url and not url.startswith(("http://", "https://")):
+                # Garage images are private
+                return get_storage_backend().get_file_url(url, is_private=True)
+            return url
+            
+        # 3. Fallback to the car's official image_url
+        if self.car:
+            return self.car.image_url
+            
+        return None
 
     class Config:
         from_attributes = True
@@ -214,10 +306,17 @@ class ModelCompletionResult(BaseModel):
     cars: List[ModelCompletionCar] = []
 
 class GarageFilterOptions(BaseModel):
+    names: List[str]
     years: List[str]
     series: List[str]
     colors: List[str]
     conditions: List[str]
+
+class WishlistFilterOptions(BaseModel):
+    names: List[str]
+    years: List[str]
+    series: List[str]
+    colors: List[str]
 
 class GlobalFilterOptions(BaseModel):
     names: List[str]
@@ -228,6 +327,8 @@ class GlobalFilterOptions(BaseModel):
 
 # Update User forward ref
 User.model_rebuild()
+HotWheelsCar.model_rebuild()
+UserGarage.model_rebuild()
 
 
 # ========================================

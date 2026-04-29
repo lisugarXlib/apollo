@@ -9,8 +9,34 @@ import uuid
 
 router = APIRouter(prefix="/wishlist", tags=["wishlist"])
 
+@router.get("/filter-options", response_model=schemas.WishlistFilterOptions)
+def get_wishlist_filter_options(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Dynamically extract unique filter options based on user's wishlist data."""
+    base_query = db.query(models.HotWheelsCar)\
+        .join(models.UserWishlist, models.UserWishlist.car_id == models.HotWheelsCar.id)\
+        .filter(models.UserWishlist.user_id == current_user.id)
+    
+    years = [r[0] for r in base_query.with_entities(models.HotWheelsCar.year).distinct().all() if r[0]]
+    series = [r[0] for r in base_query.with_entities(models.HotWheelsCar.series).distinct().all() if r[0]]
+    colors = [r[0] for r in base_query.with_entities(models.HotWheelsCar.color).distinct().all() if r[0]]
+    names = [r[0] for r in base_query.with_entities(models.HotWheelsCar.name).distinct().all() if r[0]]
+    
+    return {
+        "names": sorted(names),
+        "years": sorted(years, reverse=True),
+        "series": sorted(series),
+        "colors": sorted(colors)
+    }
+
 @router.get("/", response_model=List[schemas.UserWishlist])
 def get_wishlist_items(
+    name: Optional[str] = None,
+    year: Optional[str] = None,
+    series: Optional[str] = None,
+    color: Optional[str] = None,
     skip: int = 0,
     limit: int = 100,
     sort_by: str = "created_at",
@@ -18,13 +44,33 @@ def get_wishlist_items(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user)
 ):
-    """Get all cars in the user's wishlist."""
+    """Get all cars in the user's wishlist with optional filters."""
     query = db.query(models.UserWishlist)\
         .options(joinedload(models.UserWishlist.car))\
         .filter(models.UserWishlist.user_id == current_user.id)
         
-    # Default to UserWishlist.created_at
-    sort_col = getattr(models.UserWishlist, sort_by, models.UserWishlist.created_at)
+    # Apply filters that require join with HotWheelsCar
+    if any([name, year, series, color]) or sort_by in ["year", "name"]:
+        # Use the relationship for joining to ensure consistency with joinedload
+        query = query.join(models.UserWishlist.car)
+        
+        if name:
+            query = query.filter(models.HotWheelsCar.name.ilike(f"%{name}%"))
+        if year:
+            query = query.filter(models.HotWheelsCar.year == year)
+        if series:
+            query = query.filter(models.HotWheelsCar.series.ilike(f"%{series}%"))
+        if color:
+            query = query.filter(models.HotWheelsCar.color.ilike(f"%{color}%"))
+
+    # Dynamic Sorting
+    if sort_by == "year":
+        sort_col = models.HotWheelsCar.year
+    elif sort_by == "name":
+        sort_col = models.HotWheelsCar.name
+    else:
+        # Default to UserWishlist.created_at
+        sort_col = getattr(models.UserWishlist, sort_by, models.UserWishlist.created_at)
         
     if order.lower() == "asc":
         query = query.order_by(sort_col.asc())

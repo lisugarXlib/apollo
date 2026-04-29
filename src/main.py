@@ -7,7 +7,7 @@ from typing import List, Optional
 
 from . import models, schemas
 from .database import engine, get_db
-from .routers import auth, users, garage, admin, wishlist
+from .routers import auth, users, garage, admin, wishlist, images, admin_cars
 from .auth import require_admin
 
 # Create tables if they don't exist.
@@ -35,6 +35,8 @@ app.include_router(users.router)
 app.include_router(garage.router)
 app.include_router(admin.router)
 app.include_router(wishlist.router)
+app.include_router(images.router)
+app.include_router(admin_cars.router)
 
 # Mount static files for uploads
 upload_dir = os.getenv("UPLOAD_DIR", "uploads")
@@ -181,15 +183,6 @@ def read_cars(
         query = query.order_by(sort_col.desc())
 
     cars_db = query.offset(skip).limit(limit).all()
-
-    # Complete image URLs only if they are relative local paths
-    base_url = os.getenv("BASE_URL", "http://localhost:8000")
-    for car in cars_db:
-        if car.image_url:
-            # If it's a Wikia link or any other absolute URL, leave it alone
-            if not car.image_url.startswith(("http://", "https://")):
-                car.image_url = f"{base_url}/uploads/{car.image_url}"
-            
     return cars_db
 
 @app.get("/cars/{car_id}", response_model=schemas.HotWheelsCar)

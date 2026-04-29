@@ -47,6 +47,7 @@ class HotWheelsCar(Base):
 
     # Many-to-one relationship with hotwheels_models
     model = relationship("HotWheelsModel", back_populates="cars")
+    images = relationship("CarImage", back_populates="car", cascade="all, delete-orphan")
 
 
 class User(Base):
@@ -104,6 +105,7 @@ class UserGarage(Base):
     # Relationships
     user = relationship("User", back_populates="garage_items")
     car = relationship("HotWheelsCar")
+    images = relationship("GarageImage", back_populates="garage_item", cascade="all, delete-orphan")
 
 
 class UserWishlist(Base):
@@ -137,3 +139,34 @@ class ImportHistory(Base):
     # Status/Metadata
     status = Column(String, default="success")  # success, failed
     error_message = Column(Text, nullable=True)
+
+class CarImage(Base):
+    __tablename__ = "car_images"
+
+    id = Column(String, primary_key=True, index=True)
+    car_id = Column(String, ForeignKey("hotwheels_cars.id", ondelete="CASCADE"), nullable=False, index=True)
+    image_path = Column(String, nullable=True)
+    external_url = Column(String, nullable=True)
+    is_default = Column(Boolean, default=False)
+    source = Column(String, nullable=True)  # e.g., 'admin_upload', 'crawler'
+    created_at = Column(DateTime, server_default=func.now())
+
+    # Relationships
+    car = relationship("HotWheelsCar", back_populates="images")
+
+
+class GarageImage(Base):
+    __tablename__ = "garage_images"
+
+    id = Column(String, primary_key=True, index=True)
+    garage_item_id = Column(String, ForeignKey("user_garage.id", ondelete="CASCADE"), nullable=False, index=True)
+    car_id = Column(String, ForeignKey("hotwheels_cars.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    image_path = Column(String, nullable=False)
+    is_default = Column(Boolean, default=False)
+    created_at = Column(DateTime, server_default=func.now())
+
+    # Relationships
+    garage_item = relationship("UserGarage", back_populates="images")
+    car = relationship("HotWheelsCar")
+    user = relationship("User")
