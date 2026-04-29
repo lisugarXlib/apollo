@@ -135,3 +135,19 @@ def test_convert_to_garage():
     garage_item = db.query(models.UserGarage).filter(models.UserGarage.car_id == car_id, models.UserGarage.user_id == user_id).first()
     assert garage_item is not None
     db.close()
+
+def test_get_single_wishlist_item():
+    token, user_id = create_test_user()
+    car_id = create_test_car("car-get-1")
+    
+    db = TestingSessionLocal()
+    wl_item = models.UserWishlist(id="wl-get-1", user_id=user_id, car_id=car_id, notes="Need this")
+    db.add(wl_item)
+    db.commit()
+    db.close()
+
+    headers = {"Authorization": f"Bearer {token}"}
+    res_get = client.get("/wishlist/wl-get-1", headers=headers)
+    assert res_get.status_code == 200
+    assert res_get.json()["id"] == "wl-get-1"
+    assert res_get.json()["car_id"] == car_id
