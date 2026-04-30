@@ -21,6 +21,11 @@ origins = [
     "http://127.0.0.1:3000",
 ]
 
+# Add origins from environment variable (comma separated)
+env_origins = os.getenv("CORS_ORIGINS", "")
+if env_origins:
+    origins.extend([origin.strip() for origin in env_origins.split(",") if origin.strip()])
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
