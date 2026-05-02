@@ -13,3 +13,4 @@ httpx
 psycopg2-binary
 pgvector
 python-dotenv
+google-auth>=2.0.0
