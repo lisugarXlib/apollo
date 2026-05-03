@@ -110,8 +110,6 @@ def get_current_user_optional_token(
     final_token = token_header if token_header else token
     
     if not final_token:
-        # Debug trace (only log in dev)
-        print("DEBUG: Image Auth Failed - No token provided in header or query param")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication token required via header or ?token= parameter",
