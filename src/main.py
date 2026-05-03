@@ -47,11 +47,9 @@ app.include_router(wishlist.router)
 app.include_router(images.router)
 app.include_router(admin_cars.router)
 
-# Mount static files for uploads
-upload_dir = os.getenv("UPLOAD_DIR", "uploads")
-if not os.path.exists(upload_dir):
-    os.makedirs(upload_dir)
-app.mount("/uploads", StaticFiles(directory=upload_dir), name="uploads")
+# Routers handle static file serving securely via /images prefix
+# Direct /uploads mount is removed for security
+# app.mount("/uploads", StaticFiles(directory=upload_dir), name="uploads")
 
 @app.get("/")
 def read_root():
