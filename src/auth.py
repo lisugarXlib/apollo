@@ -106,11 +106,15 @@ def get_current_user_optional_token(
     Dependency that accepts token from Authorization header OR 'token' query parameter.
     Useful for <img> tags which cannot easily send headers.
     """
-    final_token = token_header or token
+    # If token_header is present, use it; otherwise use the 'token' query param
+    final_token = token_header if token_header else token
+    
     if not final_token:
+        # Debug trace (only log in dev)
+        print("DEBUG: Image Auth Failed - No token provided in header or query param")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication token required",
+            detail="Authentication token required via header or ?token= parameter",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return get_user_from_token(final_token, db)
