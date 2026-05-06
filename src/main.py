@@ -56,6 +56,34 @@ def read_root():
     return {"message": "Welcome to Argus Hot Wheels API Server"}
 
 # ========================================
+# Cars endpoints (hotwheels_cars)
+# ========================================
+
+@app.get("/cars/search", response_model=List[schemas.HotWheelsCar])
+def search_cars(
+    q: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 50,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """
+    Search for cars in the global database by name, series, or toy number.
+    """
+    query = db.query(models.HotWheelsCar)
+    
+    if q:
+        search_filter = models.HotWheelsCar.name.ilike(f"%{q}%") | \
+                        models.HotWheelsCar.series.ilike(f"%{q}%") | \
+                        models.HotWheelsCar.toy_number.ilike(f"%{q}%")
+        query = query.filter(search_filter)
+    
+    # Order by year desc, then name
+    query = query.order_by(models.HotWheelsCar.year.desc(), models.HotWheelsCar.name.asc())
+    
+    return query.offset(skip).limit(limit).all()
+
+# ========================================
 # Models endpoints (hotwheels_models)
 # ========================================
 
