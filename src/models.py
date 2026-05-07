@@ -163,6 +163,7 @@ class GarageImage(Base):
     car_id = Column(String, ForeignKey("hotwheels_cars.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     image_path = Column(String, nullable=False)
+    comment = Column(String, nullable=True) # User-provided label for the image
     is_default = Column(Boolean, default=False)
     created_at = Column(DateTime, server_default=func.now())
 
