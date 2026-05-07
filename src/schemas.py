@@ -87,6 +87,7 @@ class GarageImageBase(BaseModel):
     garage_item_id: str
     car_id: str
     is_default: bool = False
+    comment: Optional[str] = None
 
 class GarageImageCreate(GarageImageBase):
     pass

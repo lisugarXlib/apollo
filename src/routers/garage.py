@@ -487,6 +487,36 @@ def set_default_garage_image(
     db.refresh(image)
     return image
 
+@router.put("/{item_id}/images/{image_id}/comment", response_model=schemas.GarageImage)
+def update_garage_image_comment(
+    item_id: str,
+    image_id: str,
+    comment: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_current_user)
+):
+    """Update the user-provided comment/label for a specific image."""
+    # Verify ownership of the item
+    item = db.query(models.UserGarage).filter(models.UserGarage.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Item not found")
+    if item.user_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+    # Verify the image exists and belongs to this item
+    image = db.query(models.GarageImage).filter(
+        models.GarageImage.id == image_id,
+        models.GarageImage.garage_item_id == item_id
+    ).first()
+    if not image:
+        raise HTTPException(status_code=404, detail="Image not found")
+
+    # Update comment
+    image.comment = comment
+    db.commit()
+    db.refresh(image)
+    return image
+
 @router.delete("/{item_id}/images/{image_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_garage_image(
     item_id: str,
