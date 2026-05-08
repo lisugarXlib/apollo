@@ -206,7 +206,7 @@ def get_garage_filter_options(
         "conditions": sorted(conditions)
     }
 
-@router.get("/", response_model=List[schemas.UserGarage])
+@router.get("", response_model=List[schemas.UserGarage])
 def read_garage_me(
     name: Optional[str] = None,
     year: Optional[str] = None,
@@ -268,7 +268,7 @@ def read_garage_me(
 
     return query.all()
 
-@router.post("/", response_model=schemas.UserGarage, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=schemas.UserGarage, status_code=status.HTTP_201_CREATED)
 def add_to_garage(
     item_in: schemas.UserGarageCreate,
     db: Session = Depends(get_db),
