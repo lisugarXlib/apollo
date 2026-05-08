@@ -29,9 +29,9 @@ class HotWheelsCar(Base):
 
     id = Column(String, primary_key=True, index=True)
     model_id = Column(String, ForeignKey("hotwheels_models.id"), nullable=True)
-    name = Column(String, nullable=False)
+    name = Column(String, nullable=False, index=True)
     series = Column(String, nullable=True)
-    year = Column(String, nullable=True)
+    year = Column(String, nullable=True, index=True)
     toy_number = Column(String, nullable=True)
     color = Column(String, nullable=True)
     tampo = Column(String, nullable=True)
