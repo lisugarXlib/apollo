@@ -46,6 +46,21 @@ def register_user(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
     mailer.send_verification_email(new_user.email, token)
     return new_user
 
+@router.post("/resend-verification")
+def resend_verification(data: schemas.ForgotPasswordRequest, db: Session = Depends(get_db)):
+    """Resend verification email if user is not yet verified."""
+    user = db.query(models.User).filter(models.User.email == data.email).first()
+    if not user:
+        # Security: return 200 even if user doesn't exist
+        return {"message": "Verification email sent if account exists and not verified"}
+    
+    if user.is_email_verified:
+        return {"message": "Email already verified"}
+    
+    token = auth.generate_timed_token({"user_id": user.id, "email": user.email})
+    mailer.send_verification_email(user.email, token)
+    return {"message": "Verification email sent"}
+
 @router.get("/verify-email")
 def verify_email(token: str = Query(...), db: Session = Depends(get_db)):
     """Verify user's email using the token."""

@@ -149,6 +149,33 @@ def test_garage_image_workflow():
     abs_path2 = os.path.join("test_uploads_mgmt", img2_data["image_path"])
     assert os.path.exists(abs_path2)
 
+def test_garage_image_comment():
+    """Test updating the comment/label of a garage image."""
+    token, user_id = create_test_user("commenter@example.com")
+    item_id, _ = create_test_garage_item(user_id)
+    
+    # 1. Upload image
+    resp = client.post(
+        f"/garage/{item_id}/image",
+        files={"file": ("test.jpg", io.BytesIO(b"data"), "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    img_id = resp.json()["id"]
+    
+    # 2. Update comment
+    comment_text = "Front 3/4 View"
+    resp = client.put(
+        f"/garage/{item_id}/images/{img_id}/comment",
+        params={"comment": comment_text},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["comment"] == comment_text
+    
+    # 3. Verify in list
+    resp = client.get(f"/garage/{item_id}/images", headers={"Authorization": f"Bearer {token}"})
+    assert resp.json()[0]["comment"] == comment_text
+
 def test_admin_car_image_workflow():
     """Test full workflow for official car images: upload, list, set default, delete."""
     admin_token, _ = create_test_user("admin@example.com", role="admin")
