@@ -56,7 +56,7 @@ def test_add_to_garage_success():
     car_id = create_test_car()
     
     resp = client.post(
-        "/garage/",
+        "/garage",
         json={"car_id": car_id, "quantity": 2, "condition": "Mint", "storage_location": "Box 1"},
         headers={"Authorization": f"Bearer {token}"}
     )
@@ -76,8 +76,8 @@ def test_garage_summary_and_completion():
     c3 = create_test_car("c3", "Car 3", "2020", "J-Imports")
     
     # User owns 2/2 of HW Turbos and 0/1 of J-Imports
-    client.post("/garage/", json={"car_id": c1, "quantity": 1}, headers={"Authorization": f"Bearer {token}"})
-    client.post("/garage/", json={"car_id": c2, "quantity": 5}, headers={"Authorization": f"Bearer {token}"})
+    client.post("/garage", json={"car_id": c1, "quantity": 1}, headers={"Authorization": f"Bearer {token}"})
+    client.post("/garage", json={"car_id": c2, "quantity": 5}, headers={"Authorization": f"Bearer {token}"})
     
     # 1. Test Summary
     summary_resp = client.get("/garage/summary", headers={"Authorization": f"Bearer {token}"})
@@ -106,7 +106,7 @@ def test_add_to_garage_invalid_car():
     """Test adding a non-existent car fails."""
     token, _ = create_test_user("badcar@example.com")
     resp = client.post(
-        "/garage/",
+        "/garage",
         json={"car_id": "nonexistent", "quantity": 1},
         headers={"Authorization": f"Bearer {token}"}
     )
@@ -120,12 +120,12 @@ def test_read_garage_me():
     
     # Add one item
     client.post(
-        "/garage/",
+        "/garage",
         json={"car_id": car_id, "quantity": 3},
         headers={"Authorization": f"Bearer {token}"}
     )
     
-    resp = client.get("/garage/", headers={"Authorization": f"Bearer {token}"})
+    resp = client.get("/garage", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 200
     assert len(resp.json()) == 1
     assert resp.json()[0]["car_id"] == car_id
@@ -137,7 +137,7 @@ def test_update_garage_item_self():
     car_id = create_test_car()
     
     add_resp = client.post(
-        "/garage/",
+        "/garage",
         json={"car_id": car_id, "quantity": 1},
         headers={"Authorization": f"Bearer {token}"}
     )
@@ -161,7 +161,7 @@ def test_access_garage_item_permissions():
     
     # User 1 adds item
     add_resp = client.post(
-        "/garage/",
+        "/garage",
         json={"car_id": car_id, "quantity": 1},
         headers={"Authorization": f"Bearer {token1}"}
     )
