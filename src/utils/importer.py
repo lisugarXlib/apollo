@@ -6,6 +6,9 @@ from src.models import HotWheelsModel, HotWheelsCar, ImportHistory
 from sqlalchemy import select, func
 
 class DataPackImporter:
+    SUPPORTED_SCHEMA_VERSIONS = {"1.0"}
+    LEGACY_SCHEMA_VERSION = "legacy"
+
     def __init__(self, db_session: Session):
         self.db = db_session
 
@@ -27,7 +30,43 @@ class DataPackImporter:
         finally:
             conn.close()
 
-    def import_from_sqlite(self, sqlite_path: str):
+    def validate_schema_version(self, metadata, allow_legacy_schema=False):
+        """Validate data pack schema compatibility before importing rows."""
+        schema_version = metadata.get("schema_version") if metadata else None
+
+        if not schema_version:
+            if allow_legacy_schema:
+                return {
+                    "schema_version": self.LEGACY_SCHEMA_VERSION,
+                    "legacy_schema": True,
+                }
+            raise ValueError(
+                "Data pack is missing required schema_version. "
+                "Regenerate the pack with Argus schema_version support or pass "
+                "allow_legacy_schema=True for an explicit legacy import."
+            )
+
+        schema_version = str(schema_version)
+        if schema_version not in self.SUPPORTED_SCHEMA_VERSIONS:
+            supported = ", ".join(sorted(self.SUPPORTED_SCHEMA_VERSIONS))
+            raise ValueError(
+                f"Unsupported data pack schema_version '{schema_version}'. "
+                f"Supported schema versions: {supported}."
+            )
+
+        return {
+            "schema_version": schema_version,
+            "legacy_schema": False,
+        }
+
+    def _ensure_version_not_imported(self, version: str):
+        existing = self.db.execute(
+            select(ImportHistory).where(ImportHistory.version == version)
+        ).scalar_one_or_none()
+        if existing:
+            raise ValueError(f"Data pack version '{version}' has already been imported.")
+
+    def import_from_sqlite(self, sqlite_path: str, allow_legacy_schema=False):
         """
         Import data from an Argus-generated SQLite release pack.
         Returns a dictionary with import statistics and metadata.
@@ -39,6 +78,8 @@ class DataPackImporter:
         metadata = self.get_pack_metadata(sqlite_path)
         version = metadata['version'] if metadata else f"legacy_{datetime.now().strftime('%Y%m%d')}"
         description = metadata['description'] if metadata else "Legacy data pack (no metadata)"
+        schema_info = self.validate_schema_version(metadata, allow_legacy_schema=allow_legacy_schema)
+        self._ensure_version_not_imported(version)
 
         print(f"📥 Importing data pack version: {version}")
         conn = sqlite3.connect(sqlite_path)
@@ -77,6 +118,8 @@ class DataPackImporter:
             return {
                 "version": version,
                 "description": description,
+                "schema_version": schema_info["schema_version"],
+                "legacy_schema": schema_info["legacy_schema"],
                 "models_added": model_stats['added'],
                 "models_updated": model_stats['updated'],
                 "cars_added": car_stats['added'],
