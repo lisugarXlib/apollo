@@ -21,6 +21,9 @@ class HotWheelsCarBase(BaseModel):
     raw_image_url: Optional[str] = Field(default=None, alias="image_url")
     description: Optional[str] = None
     page_url: Optional[str] = None
+    is_deprecated: bool = False
+    is_archived: bool = False
+    status_reason: Optional[str] = None
 
 class HotWheelsCarCreate(HotWheelsCarBase):
     id: Optional[str] = None
@@ -118,6 +121,9 @@ class HotWheelsModelBase(BaseModel):
     first_year: Optional[str] = None
     designer: Optional[str] = None
     category: Optional[str] = None
+    is_deprecated: bool = False
+    is_archived: bool = False
+    status_reason: Optional[str] = None
 
 class HotWheelsModelCreate(HotWheelsModelBase):
     id: Optional[str] = None

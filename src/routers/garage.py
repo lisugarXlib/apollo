@@ -276,7 +276,11 @@ def add_to_garage(
 ):
     """Add a car to the user's garage."""
     # Check if the referenced car actually exists
-    car = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == item_in.car_id).first()
+    car = db.query(models.HotWheelsCar).filter(
+        models.HotWheelsCar.id == item_in.car_id,
+        models.HotWheelsCar.is_deprecated == False,
+        models.HotWheelsCar.is_archived == False,
+    ).first()
     if not car:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Car not found")
     

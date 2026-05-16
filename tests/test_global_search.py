@@ -105,3 +105,19 @@ def test_search_pagination():
 def test_search_unauthorized():
     resp = client.get("/cars/search?q=Camaro")
     assert resp.status_code == 401
+
+def test_search_hides_archived_but_detail_remains_accessible():
+    token = create_test_user()
+    db = TestingSessionLocal()
+    db.add(models.HotWheelsCar(id="active", name="Visible Car", year="2024"))
+    db.add(models.HotWheelsCar(id="archived", name="Archived Car", year="2024", is_archived=True))
+    db.commit()
+    db.close()
+
+    search_resp = client.get("/cars/search?q=Car", headers={"Authorization": f"Bearer {token}"})
+    assert search_resp.status_code == 200
+    assert [car["id"] for car in search_resp.json()] == ["active"]
+
+    detail_resp = client.get("/cars/archived", headers={"Authorization": f"Bearer {token}"})
+    assert detail_resp.status_code == 200
+    assert detail_resp.json()["id"] == "archived"
