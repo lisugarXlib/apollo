@@ -5,17 +5,23 @@ from datetime import datetime
 from src.models import HotWheelsModel, HotWheelsCar
 from src.utils.importer import DataPackImporter
 
-def create_mock_sqlite(path, version='v1'):
+def create_mock_sqlite(path, version='v1', schema_version='1.0', include_schema_version=True):
     """Creates a temporary SQLite file with known data for testing."""
     conn = sqlite3.connect(path)
     conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT, first_year TEXT, created_at TEXT)")
     conn.execute("CREATE TABLE hotwheels_cars (id TEXT PRIMARY KEY, model_id TEXT, name TEXT, year TEXT, color TEXT, created_at TEXT)")
-    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT)")
+    if include_schema_version:
+        conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT, schema_version TEXT)")
+    else:
+        conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT)")
     
     # Insert initial data
     conn.execute("INSERT INTO hotwheels_models VALUES ('m1', 'Original Model Name', '2020', '2026-01-01 10:00:00')")
     conn.execute("INSERT INTO hotwheels_cars VALUES ('c1', 'm1', 'Original Car Name', '2020', 'Blue', '2026-01-01 10:00:00')")
-    conn.execute("INSERT INTO pack_metadata VALUES (?, 'Test pack')", (version,))
+    if include_schema_version:
+        conn.execute("INSERT INTO pack_metadata VALUES (?, 'Test pack', ?)", (version, schema_version))
+    else:
+        conn.execute("INSERT INTO pack_metadata VALUES (?, 'Test pack')", (version,))
     
     conn.commit()
     conn.close()
@@ -42,7 +48,9 @@ def test_importer_upsert_logic(db, tmp_path):
     importer = DataPackImporter(db)
     
     # 1. Initial Import
-    importer.import_from_sqlite(sqlite_path)
+    result = importer.import_from_sqlite(sqlite_path)
+    assert result["schema_version"] == "1.0"
+    assert result["legacy_schema"] is False
     
     model = db.query(HotWheelsModel).filter_by(id='m1').first()
     car = db.query(HotWheelsCar).filter_by(id='c1').first()
@@ -67,17 +75,85 @@ def test_importer_upsert_logic(db, tmp_path):
     assert car_updated.color == 'Red'
     assert car_new.name == 'New Car'
 
+def test_importer_accepts_supported_schema_version(db, tmp_path):
+    """Verify that supported schema versions import normally."""
+    sqlite_path = str(tmp_path / "supported_schema.db")
+    create_mock_sqlite(sqlite_path, schema_version="1.0")
+
+    importer = DataPackImporter(db)
+    result = importer.import_from_sqlite(sqlite_path)
+
+    assert result["schema_version"] == "1.0"
+    assert result["legacy_schema"] is False
+    assert db.query(HotWheelsModel).filter_by(id="m1").count() == 1
+
+def test_importer_rejects_unknown_schema_version_without_writes(db, tmp_path):
+    """Verify that unknown schema versions are rejected before data changes."""
+    sqlite_path = str(tmp_path / "unknown_schema.db")
+    create_mock_sqlite(sqlite_path, schema_version="9.9")
+
+    importer = DataPackImporter(db)
+
+    with pytest.raises(ValueError, match="Unsupported data pack schema_version '9.9'"):
+        importer.import_from_sqlite(sqlite_path)
+
+    assert db.query(HotWheelsModel).count() == 0
+    assert db.query(HotWheelsCar).count() == 0
+
+def test_importer_rejects_missing_schema_version_by_default(db, tmp_path):
+    """Verify that legacy data packs must be explicitly allowed."""
+    sqlite_path = str(tmp_path / "missing_schema.db")
+    create_mock_sqlite(sqlite_path, include_schema_version=False)
+
+    importer = DataPackImporter(db)
+
+    with pytest.raises(ValueError, match="missing required schema_version"):
+        importer.import_from_sqlite(sqlite_path)
+
+    assert db.query(HotWheelsModel).count() == 0
+    assert db.query(HotWheelsCar).count() == 0
+
+def test_importer_allows_missing_schema_version_with_explicit_legacy_override(db, tmp_path):
+    """Verify that old packs can only import through an explicit legacy override."""
+    sqlite_path = str(tmp_path / "legacy_schema.db")
+    create_mock_sqlite(sqlite_path, include_schema_version=False)
+
+    importer = DataPackImporter(db)
+    result = importer.import_from_sqlite(sqlite_path, allow_legacy_schema=True)
+
+    assert result["schema_version"] == "legacy"
+    assert result["legacy_schema"] is True
+    assert db.query(HotWheelsModel).filter_by(id="m1").count() == 1
+
+def test_importer_rejects_duplicate_data_version_before_writes(db, tmp_path):
+    """Verify that duplicate pack versions are rejected before changing data."""
+    sqlite_path = str(tmp_path / "duplicate_version.db")
+    create_mock_sqlite(sqlite_path, version="duplicate-version")
+
+    importer = DataPackImporter(db)
+    first_result = importer.import_from_sqlite(sqlite_path)
+    update_mock_sqlite(sqlite_path, version="duplicate-version")
+
+    with pytest.raises(ValueError, match="Data pack version 'duplicate-version' has already been imported"):
+        importer.import_from_sqlite(sqlite_path)
+
+    assert first_result["version"] == "duplicate-version"
+    assert db.query(HotWheelsCar).filter_by(id="c1").one().color == "Blue"
+    assert db.query(HotWheelsCar).filter_by(id="c2").count() == 0
+
 def test_importer_date_parsing(db, tmp_path):
     """Verify that importer handles different date formats gracefully."""
     sqlite_path = str(tmp_path / "date_test.db")
     conn = sqlite3.connect(sqlite_path)
     conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT, created_at TEXT)")
     conn.execute("CREATE TABLE hotwheels_cars (id TEXT PRIMARY KEY, name TEXT, created_at TEXT)")
+    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT, schema_version TEXT)")
     
     # Insert various date formats
     conn.execute("INSERT INTO hotwheels_models VALUES ('m1', 'Format 1', '2026-04-18 10:00:00')")
     conn.execute("INSERT INTO hotwheels_models VALUES ('m2', 'Format 2 (ISO)', '2026-04-18T10:00:00.000Z')")
     conn.execute("INSERT INTO hotwheels_models VALUES ('m3', 'Format 3 (None)', NULL)")
+    conn.execute("INSERT INTO pack_metadata VALUES ('date-test', 'Date test pack', '1.0')")
     
     conn.commit()
     conn.close()
