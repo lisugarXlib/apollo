@@ -1,4 +1,5 @@
 import uuid
+import json
 from sqlalchemy.orm import Session
 
 from src import models
@@ -52,6 +53,22 @@ def merge_car_identity(
         garage_images_migrated=garage_images,
     )
     db.add(alias)
+    db.add(models.DataSyncAuditLog(
+        id=str(uuid.uuid4()),
+        action="car_identity_merge",
+        status="success",
+        actor=created_by,
+        cars_affected=2,
+        garage_rows_affected=garage_rows,
+        wishlist_rows_affected=wishlist_rows,
+        car_images_affected=car_images,
+        garage_images_affected=garage_images,
+        details=json.dumps({
+            "old_car_id": old_car_id,
+            "canonical_car_id": canonical_car_id,
+            "reason": reason.strip(),
+        }, sort_keys=True, separators=(",", ":")),
+    ))
     db.commit()
     db.refresh(alias)
     return alias
