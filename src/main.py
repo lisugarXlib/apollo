@@ -10,12 +10,18 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from . import models, schemas
-from .database import engine, get_db
+from .database import engine, get_db, is_test_environment
 from .routers import auth as auth_router, users, garage, admin, wishlist, images, admin_cars
 from .auth import require_admin, get_current_user
 
-# Create tables if they don't exist.
-models.Base.metadata.create_all(bind=engine)
+def initialize_database():
+    models.Base.metadata.create_all(bind=engine)
+
+
+# Create tables at app import time for normal runtime only. Tests own schema
+# setup through fixtures after dependency overrides are installed.
+if not is_test_environment():
+    initialize_database()
 
 app = FastAPI(title="Argus Hot Wheels API", version="1.0.0")
 
