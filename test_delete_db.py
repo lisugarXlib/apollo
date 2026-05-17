@@ -1,3 +1,5 @@
+"""Manual localhost smoke script. Not part of the automated pytest suite."""
+
 import requests
 resp = requests.post("http://localhost:8000/auth/login", data={"username": "admin@example.com", "password": "password123"})
 if resp.status_code == 200:

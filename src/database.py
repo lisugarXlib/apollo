@@ -9,12 +9,22 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Load environment variables from .env
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
+def is_test_environment() -> bool:
+    return os.getenv("APP_ENV") == "test" or "PYTEST_CURRENT_TEST" in os.environ
+
 # Database URL configuration
-# Priority: Environment variable (DATABASE_URL) > Default SQLite path
-SQLALCHEMY_DATABASE_URL = os.getenv(
-    "DATABASE_URL", 
-    f"sqlite:///{os.path.join(BASE_DIR, 'hotwheels.db')}"
-)
+# In tests, never let .env DATABASE_URL point collection at local Postgres.
+if is_test_environment():
+    SQLALCHEMY_DATABASE_URL = os.getenv(
+        "TEST_DATABASE_URL",
+        f"sqlite:///{os.path.join(BASE_DIR, 'test_verify.db')}",
+    )
+else:
+    # Priority: Environment variable (DATABASE_URL) > Default SQLite path
+    SQLALCHEMY_DATABASE_URL = os.getenv(
+        "DATABASE_URL",
+        f"sqlite:///{os.path.join(BASE_DIR, 'hotwheels.db')}"
+    )
 
 # Create engine with appropriate settings based on DB type
 if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):
