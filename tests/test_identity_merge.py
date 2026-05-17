@@ -41,3 +41,73 @@ def test_merge_car_identity_rejects_missing_canonical_without_changes(db):
 
     assert db.query(models.UserGarage).filter_by(id="garage-1").one().car_id == "old"
     assert db.query(models.CarIdentityAlias).count() == 0
+
+
+def test_merge_car_identity_rejects_archived_canonical(db):
+    db.add(models.HotWheelsCar(id="old", name="Old Car"))
+    db.add(models.HotWheelsCar(id="canonical", name="Canonical Car", is_archived=True))
+    db.commit()
+
+    with pytest.raises(ValueError, match="canonical_car_id 'canonical' is archived or deprecated"):
+        merge_car_identity(db, "old", "canonical", "Bad merge", "admin@example.com")
+
+    assert db.query(models.CarIdentityAlias).count() == 0
+
+
+def test_merge_car_identity_rejects_deprecated_canonical(db):
+    db.add(models.HotWheelsCar(id="old", name="Old Car"))
+    db.add(models.HotWheelsCar(id="canonical", name="Canonical Car", is_deprecated=True))
+    db.commit()
+
+    with pytest.raises(ValueError, match="canonical_car_id 'canonical' is archived or deprecated"):
+        merge_car_identity(db, "old", "canonical", "Bad merge", "admin@example.com")
+
+    assert db.query(models.CarIdentityAlias).count() == 0
+
+
+def test_merge_car_identity_rejects_old_car_that_is_already_an_alias(db):
+    db.add(models.HotWheelsCar(id="old", name="Old Car"))
+    db.add(models.HotWheelsCar(id="middle", name="Middle Car"))
+    db.add(models.HotWheelsCar(id="canonical", name="Canonical Car"))
+    db.add(models.CarIdentityAlias(id="alias-1", old_car_id="old", canonical_car_id="middle", reason="First merge"))
+    db.commit()
+
+    with pytest.raises(ValueError, match="old_car_id 'old' has already been merged"):
+        merge_car_identity(db, "old", "canonical", "Second merge", "admin@example.com")
+
+    assert db.query(models.CarIdentityAlias).count() == 1
+
+
+def test_merge_car_identity_rejects_canonical_that_is_already_an_alias(db):
+    db.add(models.HotWheelsCar(id="old", name="Old Car"))
+    db.add(models.HotWheelsCar(id="canonical", name="Canonical Car"))
+    db.add(models.HotWheelsCar(id="new-canonical", name="New Canonical Car"))
+    db.add(models.CarIdentityAlias(
+        id="alias-1",
+        old_car_id="canonical",
+        canonical_car_id="new-canonical",
+        reason="Canonical was already merged",
+    ))
+    db.commit()
+
+    with pytest.raises(ValueError, match="canonical_car_id 'canonical' has already been merged"):
+        merge_car_identity(db, "old", "canonical", "Chain merge", "admin@example.com")
+
+    assert db.query(models.CarIdentityAlias).count() == 1
+
+
+def test_merge_car_identity_rejects_reverse_alias_cycle(db):
+    db.add(models.HotWheelsCar(id="old", name="Old Car"))
+    db.add(models.HotWheelsCar(id="canonical", name="Canonical Car"))
+    db.add(models.CarIdentityAlias(
+        id="alias-1",
+        old_car_id="canonical",
+        canonical_car_id="old",
+        reason="Reverse merge",
+    ))
+    db.commit()
+
+    with pytest.raises(ValueError, match="Merge would create a car identity alias cycle"):
+        merge_car_identity(db, "old", "canonical", "Cycle merge", "admin@example.com")
+
+    assert db.query(models.CarIdentityAlias).count() == 1
