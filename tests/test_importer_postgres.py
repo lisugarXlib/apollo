@@ -2,6 +2,7 @@ import pytest
 import sqlite3
 import os
 from datetime import datetime
+from sqlalchemy.orm import sessionmaker
 from src.models import (
     DataSyncAuditLog,
     HotWheelsModel,
@@ -223,6 +224,73 @@ def test_dry_run_import_reports_delta_and_references_without_base_writes(db, tmp
     assert db.query(ImportHistory).count() == 0
     audit = db.query(DataSyncAuditLog).filter_by(action="import_dry_run", status="success").one()
     assert audit.actor == "planner"
+
+def test_dry_run_import_does_not_commit_existing_pending_changes(engine, tmp_path):
+    sqlite_path = str(tmp_path / "dirty_session.db")
+    create_mock_sqlite(sqlite_path, version="dirty-session-pack")
+
+    connection = engine.connect()
+    transaction = connection.begin()
+    Session = sessionmaker(bind=connection)
+    db = Session()
+    try:
+        db.add(HotWheelsModel(id="pending-model", name="Pending Model"))
+
+        importer = DataPackImporter(db)
+        importer.dry_run_import(sqlite_path, actor="planner")
+
+        db.rollback()
+    finally:
+        db.close()
+        if transaction.is_active:
+            transaction.rollback()
+        connection.close()
+
+    verify_session = sessionmaker(bind=engine)()
+    try:
+        assert verify_session.query(HotWheelsModel).filter_by(id="pending-model").count() == 0
+        assert verify_session.query(DataSyncAuditLog).filter_by(action="import_dry_run").count() == 0
+    finally:
+        verify_session.close()
+
+def test_table_checksum_uses_explicit_column_order():
+    first = sqlite3.connect(":memory:")
+    second = sqlite3.connect(":memory:")
+    try:
+        first.execute('''
+            CREATE TABLE hotwheels_cars (
+                id TEXT PRIMARY KEY,
+                model_id TEXT,
+                name TEXT,
+                series TEXT,
+                created_at TEXT
+            )
+        ''')
+        second.execute('''
+            CREATE TABLE hotwheels_cars (
+                series TEXT,
+                created_at TEXT,
+                name TEXT,
+                model_id TEXT,
+                id TEXT PRIMARY KEY
+            )
+        ''')
+        first.execute('''
+            INSERT INTO hotwheels_cars (id, model_id, name, series, created_at)
+            VALUES (?, ?, ?, ?, ?)
+        ''', ("car-1", "model-1", "Twin Mill", "Mainline", "2026-05-17T00:00:00Z"))
+        second.execute('''
+            INSERT INTO hotwheels_cars (series, created_at, name, model_id, id)
+            VALUES (?, ?, ?, ?, ?)
+        ''', ("Mainline", "2026-05-17T00:00:00Z", "Twin Mill", "model-1", "car-1"))
+
+        first_checksum = DataPackImporter._table_checksum(first, "hotwheels_cars")
+        second_checksum = DataPackImporter._table_checksum(second, "hotwheels_cars")
+
+        assert first_checksum == second_checksum
+    finally:
+        first.close()
+        second.close()
 
 def test_importer_rejects_unknown_schema_version_without_writes(db, tmp_path):
     """Verify that unknown schema versions are rejected before data changes."""

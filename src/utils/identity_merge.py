@@ -23,6 +23,27 @@ def merge_car_identity(
         raise ValueError(f"old_car_id '{old_car_id}' does not exist.")
     if not canonical_car:
         raise ValueError(f"canonical_car_id '{canonical_car_id}' does not exist.")
+    if canonical_car.is_archived or canonical_car.is_deprecated:
+        raise ValueError(f"canonical_car_id '{canonical_car_id}' is archived or deprecated.")
+
+    existing_old_alias = db.query(models.CarIdentityAlias).filter(
+        models.CarIdentityAlias.old_car_id == old_car_id
+    ).first()
+    if existing_old_alias:
+        raise ValueError(f"old_car_id '{old_car_id}' has already been merged.")
+
+    reverse_alias = db.query(models.CarIdentityAlias).filter(
+        models.CarIdentityAlias.old_car_id == canonical_car_id,
+        models.CarIdentityAlias.canonical_car_id == old_car_id,
+    ).first()
+    if reverse_alias:
+        raise ValueError("Merge would create a car identity alias cycle.")
+
+    canonical_as_old_alias = db.query(models.CarIdentityAlias).filter(
+        models.CarIdentityAlias.old_car_id == canonical_car_id
+    ).first()
+    if canonical_as_old_alias:
+        raise ValueError(f"canonical_car_id '{canonical_car_id}' has already been merged.")
 
     garage_rows = db.query(models.UserGarage).filter(
         models.UserGarage.car_id == old_car_id

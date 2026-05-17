@@ -48,6 +48,39 @@ class DataPackImporter:
         "cars_checksum",
         "manifest_checksum",
     }
+    MODEL_CHECKSUM_COLUMNS = [
+        "id",
+        "name",
+        "description",
+        "page_url",
+        "image_url",
+        "first_year",
+        "designer",
+        "category",
+        "created_at",
+    ]
+    CAR_CHECKSUM_COLUMNS = [
+        "id",
+        "model_id",
+        "name",
+        "series",
+        "year",
+        "toy_number",
+        "color",
+        "tampo",
+        "base_color",
+        "base_num",
+        "country",
+        "designer",
+        "image_url",
+        "description",
+        "page_url",
+        "created_at",
+    ]
+    TABLE_CHECKSUM_COLUMNS = {
+        "hotwheels_models": MODEL_CHECKSUM_COLUMNS,
+        "hotwheels_cars": CAR_CHECKSUM_COLUMNS,
+    }
 
     def __init__(self, db_session: Session):
         self.db = db_session
@@ -134,9 +167,21 @@ class DataPackImporter:
 
     @classmethod
     def _table_checksum(cls, conn: sqlite3.Connection, table_name: str):
-        cursor = conn.execute(f"SELECT * FROM {table_name} ORDER BY id")
-        columns = [column[0] for column in cursor.description]
-        rows = [dict(zip(columns, row)) for row in cursor.fetchall()]
+        columns = cls.TABLE_CHECKSUM_COLUMNS.get(table_name)
+        if columns is None:
+            raise ValueError(f"Unsupported checksum table: {table_name}")
+
+        existing_columns = {
+            row[1]
+            for row in conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+        }
+        selected_columns = [column for column in columns if column in existing_columns]
+        quoted_columns = ", ".join(f'"{column}"' for column in selected_columns)
+        cursor = conn.execute(f"SELECT {quoted_columns} FROM {table_name} ORDER BY id")
+        rows = [
+            dict(zip(selected_columns, row))
+            for row in cursor.fetchall()
+        ]
         return cls._sha256_json(rows)
 
     @classmethod
@@ -216,6 +261,7 @@ class DataPackImporter:
         rollback_hint: str = None,
         details: dict = None,
         commit: bool = False,
+        flush: bool = False,
     ):
         audit = models.DataSyncAuditLog(
             id=str(uuid.uuid4()),
@@ -237,6 +283,8 @@ class DataPackImporter:
         self.db.add(audit)
         if commit:
             self.db.commit()
+        elif flush:
+            self.db.flush([audit])
         return audit
 
     def _ensure_version_not_imported(self, version: str):
@@ -415,7 +463,7 @@ class DataPackImporter:
             car_images_affected=references["car_images"],
             garage_images_affected=references["garage_images"],
             details=result,
-            commit=True,
+            flush=True,
         )
         return result
 
