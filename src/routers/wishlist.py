@@ -107,7 +107,11 @@ def add_to_wishlist(
 ):
     """Add a car to the user's wishlist."""
     # Check if the referenced car actually exists
-    car = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.id == item_in.car_id).first()
+    car = db.query(models.HotWheelsCar).filter(
+        models.HotWheelsCar.id == item_in.car_id,
+        models.HotWheelsCar.is_deprecated == False,
+        models.HotWheelsCar.is_archived == False,
+    ).first()
     if not car:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Referenced car does not exist")
         

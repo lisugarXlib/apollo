@@ -18,6 +18,9 @@ class HotWheelsModel(Base):
     first_year = Column(String, nullable=True)
     designer = Column(String, nullable=True)
     category = Column(String, nullable=True)
+    is_deprecated = Column(Boolean, default=False, nullable=False)
+    is_archived = Column(Boolean, default=False, nullable=False)
+    status_reason = Column(Text, nullable=True)
     created_at = Column(DateTime, server_default=func.now())
 
     # One-to-many relationship with hotwheels_cars
@@ -42,6 +45,9 @@ class HotWheelsCar(Base):
     image_url = Column(String, nullable=True)
     description = Column(Text, nullable=True)
     page_url = Column(String, nullable=True)
+    is_deprecated = Column(Boolean, default=False, nullable=False)
+    is_archived = Column(Boolean, default=False, nullable=False)
+    status_reason = Column(Text, nullable=True)
     image_vector = Column(Vector(512), nullable=True)  # Added for image similarity support
     created_at = Column(DateTime, server_default=func.now())
 
@@ -139,6 +145,20 @@ class ImportHistory(Base):
     # Status/Metadata
     status = Column(String, default="success")  # success, failed
     error_message = Column(Text, nullable=True)
+
+class CarIdentityAlias(Base):
+    __tablename__ = "car_identity_aliases"
+
+    id = Column(String, primary_key=True, index=True)
+    old_car_id = Column(String, ForeignKey("hotwheels_cars.id"), nullable=False, index=True)
+    canonical_car_id = Column(String, ForeignKey("hotwheels_cars.id"), nullable=False, index=True)
+    reason = Column(Text, nullable=False)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    garage_rows_migrated = Column(Integer, default=0)
+    wishlist_rows_migrated = Column(Integer, default=0)
+    car_images_migrated = Column(Integer, default=0)
+    garage_images_migrated = Column(Integer, default=0)
 
 class CarImage(Base):
     __tablename__ = "car_images"

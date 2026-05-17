@@ -10,10 +10,17 @@ sys.path.append(os.getcwd())
 from src.database import SessionLocal, engine
 from src.utils.importer import DataPackImporter
 
-def flush_and_import(sqlite_path: str):
+def flush_and_import(sqlite_path: str, destructive_rebuild: bool = False, confirm_delete_global_data: bool = False):
     if not os.path.exists(sqlite_path):
         print(f"❌ Error: Data pack not found at {sqlite_path}")
         return
+    if not destructive_rebuild or not confirm_delete_global_data or os.getenv("APOLLO_ALLOW_DESTRUCTIVE_REFRESH") != "1":
+        raise RuntimeError(
+            "Refusing destructive refresh. This script is development/rebuild only. "
+            "Use src/scripts/import_data_pack.py for normal upsert imports, or set "
+            "APOLLO_ALLOW_DESTRUCTIVE_REFRESH=1 and pass both --destructive-rebuild "
+            "and --confirm-delete-global-data."
+        )
 
     print(f"🔥 STARTING FULL DATABASE REFRESH...")
     print(f"📦 Source Pack: {sqlite_path}")
@@ -56,10 +63,16 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Flush global tables and import fresh data from Argus.")
     parser.add_argument("--path", type=str, default=latest_release, help="Path to the SQLite data pack")
+    parser.add_argument("--destructive-rebuild", action="store_true", help="Allow truncating global base tables")
+    parser.add_argument("--confirm-delete-global-data", action="store_true", help="Second confirmation for destructive rebuild")
     args = parser.parse_args()
 
     if not args.path:
         print("❌ Error: No data pack found in ../argus/releases/ and no path provided.")
         sys.exit(1)
 
-    flush_and_import(args.path)
+    flush_and_import(
+        args.path,
+        destructive_rebuild=args.destructive_rebuild,
+        confirm_delete_global_data=args.confirm_delete_global_data,
+    )

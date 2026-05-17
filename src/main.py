@@ -71,6 +71,10 @@ def search_cars(
     Search for cars in the global database by name, series, or toy number.
     """
     query = db.query(models.HotWheelsCar)
+    query = query.filter(
+        models.HotWheelsCar.is_deprecated == False,
+        models.HotWheelsCar.is_archived == False,
+    )
     
     if q:
         search_filter = models.HotWheelsCar.name.ilike(f"%{q}%") | \
@@ -102,6 +106,10 @@ def read_models(
 ):
     """Fetch models with optional filters. All filters are AND-combined. Supports sorting."""
     query = db.query(models.HotWheelsModel)
+    query = query.filter(
+        models.HotWheelsModel.is_deprecated == False,
+        models.HotWheelsModel.is_archived == False,
+    )
     if name:
         query = query.filter(models.HotWheelsModel.name.ilike(f"%{name}%"))
     if category:
@@ -150,7 +158,11 @@ def read_model_cars(
     if not model_db:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found")
     
-    query = db.query(models.HotWheelsCar).filter(models.HotWheelsCar.model_id == model_id)
+    query = db.query(models.HotWheelsCar).filter(
+        models.HotWheelsCar.model_id == model_id,
+        models.HotWheelsCar.is_deprecated == False,
+        models.HotWheelsCar.is_archived == False,
+    )
     
     if hasattr(models.HotWheelsCar, sort_by):
         column = getattr(models.HotWheelsCar, sort_by)
@@ -219,6 +231,10 @@ def read_cars(
 ):
     """Fetch cars with optional filters. All filters are AND-combined."""
     query = db.query(models.HotWheelsCar)
+    query = query.filter(
+        models.HotWheelsCar.is_deprecated == False,
+        models.HotWheelsCar.is_archived == False,
+    )
     if name:
         query = query.filter(models.HotWheelsCar.name.ilike(f"%{name}%"))
     if year:

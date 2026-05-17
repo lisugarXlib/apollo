@@ -113,6 +113,25 @@ def test_add_to_garage_invalid_car():
     assert resp.status_code == 404
     assert "Car not found" in resp.json()["detail"]
 
+def test_add_to_garage_rejects_archived_car_but_existing_reference_reads():
+    token, user_id = create_test_user("archived_garage@example.com")
+    db = TestingSessionLocal()
+    db.add(models.HotWheelsCar(id="archived-car", name="Archived Car", is_archived=True))
+    db.add(models.UserGarage(id="existing-garage", user_id=user_id, car_id="archived-car", quantity=1))
+    db.commit()
+    db.close()
+
+    add_resp = client.post(
+        "/garage",
+        json={"car_id": "archived-car", "quantity": 1},
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert add_resp.status_code == 404
+
+    list_resp = client.get("/garage", headers={"Authorization": f"Bearer {token}"})
+    assert list_resp.status_code == 200
+    assert list_resp.json()[0]["car_id"] == "archived-car"
+
 def test_read_garage_me():
     """Test fetching all garage items for current user."""
     token, user_id = create_test_user("list@example.com")

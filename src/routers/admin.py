@@ -123,10 +123,14 @@ def get_global_filter_options(
     result = {}
     
     if type in ["cars", "all"]:
-        names = db.query(models.HotWheelsCar.name).distinct().filter(models.HotWheelsCar.name != None).order_by(models.HotWheelsCar.name).all()
-        years = db.query(models.HotWheelsCar.year).distinct().filter(models.HotWheelsCar.year != None).order_by(models.HotWheelsCar.year).all()
-        series = db.query(models.HotWheelsCar.series).distinct().filter(models.HotWheelsCar.series != None).order_by(models.HotWheelsCar.series).all()
-        colors = db.query(models.HotWheelsCar.color).distinct().filter(models.HotWheelsCar.color != None).order_by(models.HotWheelsCar.color).all()
+        active_cars = db.query(models.HotWheelsCar).filter(
+            models.HotWheelsCar.is_deprecated == False,
+            models.HotWheelsCar.is_archived == False,
+        )
+        names = active_cars.with_entities(models.HotWheelsCar.name).distinct().filter(models.HotWheelsCar.name != None).order_by(models.HotWheelsCar.name).all()
+        years = active_cars.with_entities(models.HotWheelsCar.year).distinct().filter(models.HotWheelsCar.year != None).order_by(models.HotWheelsCar.year).all()
+        series = active_cars.with_entities(models.HotWheelsCar.series).distinct().filter(models.HotWheelsCar.series != None).order_by(models.HotWheelsCar.series).all()
+        colors = active_cars.with_entities(models.HotWheelsCar.color).distinct().filter(models.HotWheelsCar.color != None).order_by(models.HotWheelsCar.color).all()
         
         result.update({
             "names": [n[0] for n in names],
@@ -136,9 +140,13 @@ def get_global_filter_options(
         })
         
     if type in ["models", "all"]:
-        designers = db.query(models.HotWheelsModel.designer).distinct().filter(models.HotWheelsModel.designer != None).order_by(models.HotWheelsModel.designer).all()
-        categories = db.query(models.HotWheelsModel.category).distinct().filter(models.HotWheelsModel.category != None).order_by(models.HotWheelsModel.category).all()
-        first_years = db.query(models.HotWheelsModel.first_year).distinct().filter(models.HotWheelsModel.first_year != None).order_by(models.HotWheelsModel.first_year).all()
+        active_models = db.query(models.HotWheelsModel).filter(
+            models.HotWheelsModel.is_deprecated == False,
+            models.HotWheelsModel.is_archived == False,
+        )
+        designers = active_models.with_entities(models.HotWheelsModel.designer).distinct().filter(models.HotWheelsModel.designer != None).order_by(models.HotWheelsModel.designer).all()
+        categories = active_models.with_entities(models.HotWheelsModel.category).distinct().filter(models.HotWheelsModel.category != None).order_by(models.HotWheelsModel.category).all()
+        first_years = active_models.with_entities(models.HotWheelsModel.first_year).distinct().filter(models.HotWheelsModel.first_year != None).order_by(models.HotWheelsModel.first_year).all()
         
         result.update({
             "designers": [d[0] for d in designers],

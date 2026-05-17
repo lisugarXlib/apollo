@@ -2,7 +2,7 @@ import pytest
 import sqlite3
 import os
 from datetime import datetime
-from src.models import HotWheelsModel, HotWheelsCar
+from src.models import HotWheelsModel, HotWheelsCar, UserGarage, UserWishlist
 from src.utils.importer import DataPackImporter
 
 def create_mock_sqlite(path, version='v1', schema_version='1.0', include_schema_version=True):
@@ -169,3 +169,67 @@ def test_importer_date_parsing(db, tmp_path):
     assert m1.created_at.year == 2026
     assert isinstance(m2.created_at, datetime)
     assert isinstance(m3.created_at, datetime)  # Falls back to server_default
+
+def test_importer_rejects_missing_required_table(db, tmp_path):
+    sqlite_path = str(tmp_path / "missing_table.db")
+    conn = sqlite3.connect(sqlite_path)
+    conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT)")
+    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT, schema_version TEXT)")
+    conn.execute("INSERT INTO pack_metadata VALUES ('bad-pack', 'Bad pack', '1.0')")
+    conn.commit()
+    conn.close()
+
+    importer = DataPackImporter(db)
+    with pytest.raises(ValueError, match="missing required tables: hotwheels_cars"):
+        importer.import_from_sqlite(sqlite_path)
+
+def test_importer_rejects_missing_required_column(db, tmp_path):
+    sqlite_path = str(tmp_path / "missing_column.db")
+    conn = sqlite3.connect(sqlite_path)
+    conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT)")
+    conn.execute("CREATE TABLE hotwheels_cars (id TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT, schema_version TEXT)")
+    conn.execute("INSERT INTO pack_metadata VALUES ('bad-column-pack', 'Bad pack', '1.0')")
+    conn.commit()
+    conn.close()
+
+    importer = DataPackImporter(db)
+    with pytest.raises(ValueError, match="hotwheels_cars.*name"):
+        importer.import_from_sqlite(sqlite_path)
+
+def test_importer_ignores_extra_pack_fields(db, tmp_path):
+    sqlite_path = str(tmp_path / "extra_fields.db")
+    conn = sqlite3.connect(sqlite_path)
+    conn.execute("CREATE TABLE hotwheels_models (id TEXT PRIMARY KEY, name TEXT, future_field TEXT)")
+    conn.execute("CREATE TABLE hotwheels_cars (id TEXT PRIMARY KEY, name TEXT, future_field TEXT)")
+    conn.execute("CREATE TABLE pack_metadata (version TEXT, description TEXT, schema_version TEXT)")
+    conn.execute("INSERT INTO hotwheels_models VALUES ('m-extra', 'Extra Model', 'ignored')")
+    conn.execute("INSERT INTO hotwheels_cars VALUES ('c-extra', 'Extra Car', 'ignored')")
+    conn.execute("INSERT INTO pack_metadata VALUES ('extra-pack', 'Extra field pack', '1.0')")
+    conn.commit()
+    conn.close()
+
+    importer = DataPackImporter(db)
+    result = importer.import_from_sqlite(sqlite_path)
+
+    assert result["models_added"] == 1
+    assert result["cars_added"] == 1
+    assert db.query(HotWheelsCar).filter_by(id="c-extra").one().name == "Extra Car"
+
+def test_preview_missing_records_reports_user_references(db, tmp_path):
+    sqlite_path = str(tmp_path / "preview_pack.db")
+    create_mock_sqlite(sqlite_path, version="preview-pack")
+
+    db.add(HotWheelsModel(id="m-old", name="Old Model"))
+    db.add(HotWheelsCar(id="c-old", name="Old Car"))
+    db.add(UserGarage(id="g1", user_id="u1", car_id="c-old", quantity=1))
+    db.add(UserWishlist(id="w1", user_id="u1", car_id="c-old"))
+    db.commit()
+
+    importer = DataPackImporter(db)
+    result = importer.preview_missing_records(sqlite_path)
+
+    assert result["missing_model_ids"] == ["m-old"]
+    assert result["missing_car_ids"] == ["c-old"]
+    assert result["references"]["user_garage"] == 1
+    assert result["references"]["user_wishlist"] == 1
