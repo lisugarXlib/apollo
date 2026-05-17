@@ -375,6 +375,15 @@ class ResetPasswordRequest(BaseModel):
 class ImportHistoryBase(BaseModel):
     version: str
     description: Optional[str] = None
+    schema_version: Optional[str] = None
+    producer: Optional[str] = None
+    generator_version: Optional[str] = None
+    generated_at: Optional[str] = None
+    model_count: Optional[int] = None
+    car_count: Optional[int] = None
+    models_checksum: Optional[str] = None
+    cars_checksum: Optional[str] = None
+    manifest_checksum: Optional[str] = None
     models_added: int = 0
     models_updated: int = 0
     cars_added: int = 0
@@ -392,6 +401,7 @@ class ImportHistory(ImportHistoryBase):
 class ImportSummary(BaseModel):
     version: str
     description: Optional[str] = None
+    schema_version: Optional[str] = None
     models_added: int
     models_updated: int
     cars_added: int

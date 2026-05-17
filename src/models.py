@@ -145,6 +145,35 @@ class ImportHistory(Base):
     # Status/Metadata
     status = Column(String, default="success")  # success, failed
     error_message = Column(Text, nullable=True)
+    schema_version = Column(String, nullable=True)
+    producer = Column(String, nullable=True)
+    generator_version = Column(String, nullable=True)
+    generated_at = Column(String, nullable=True)
+    model_count = Column(Integer, nullable=True)
+    car_count = Column(Integer, nullable=True)
+    models_checksum = Column(String, nullable=True)
+    cars_checksum = Column(String, nullable=True)
+    manifest_checksum = Column(String, nullable=True)
+
+class DataSyncAuditLog(Base):
+    __tablename__ = "data_sync_audit_logs"
+
+    id = Column(String, primary_key=True, index=True)
+    action = Column(String, nullable=False, index=True)
+    status = Column(String, nullable=False, index=True)
+    actor = Column(String, nullable=True)
+    data_pack_version = Column(String, nullable=True, index=True)
+    schema_version = Column(String, nullable=True)
+    models_affected = Column(Integer, default=0)
+    cars_affected = Column(Integer, default=0)
+    garage_rows_affected = Column(Integer, default=0)
+    wishlist_rows_affected = Column(Integer, default=0)
+    car_images_affected = Column(Integer, default=0)
+    garage_images_affected = Column(Integer, default=0)
+    error_message = Column(Text, nullable=True)
+    rollback_hint = Column(Text, nullable=True)
+    details = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
 
 class CarIdentityAlias(Base):
     __tablename__ = "car_identity_aliases"

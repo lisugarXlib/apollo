@@ -24,6 +24,11 @@ def test_merge_car_identity_migrates_user_assets(db):
     assert db.query(models.UserGarage).filter_by(id="garage-1").one().car_id == "canonical"
     assert db.query(models.UserWishlist).filter_by(id="wish-1").one().car_id == "canonical"
     assert db.query(models.HotWheelsCar).filter_by(id="old").one().is_archived is True
+    audit = db.query(models.DataSyncAuditLog).filter_by(action="car_identity_merge").one()
+    assert audit.status == "success"
+    assert audit.actor == "admin@example.com"
+    assert audit.garage_rows_affected == 1
+    assert audit.wishlist_rows_affected == 1
 
 
 def test_merge_car_identity_rejects_missing_canonical_without_changes(db):
