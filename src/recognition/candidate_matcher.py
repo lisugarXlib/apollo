@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Any
 
+from sqlalchemy.orm import joinedload
 from sqlalchemy.orm import Session
 
 from .. import models
@@ -22,7 +23,7 @@ class CandidateMatch:
 
 
 def match_candidates(db: Session, evidence: ExtractedEvidence, limit: int = 5) -> list[CandidateMatch]:
-    cars = db.query(models.HotWheelsCar).filter(
+    cars = db.query(models.HotWheelsCar).options(joinedload(models.HotWheelsCar.model)).filter(
         models.HotWheelsCar.is_deprecated == False,
         models.HotWheelsCar.is_archived == False,
     ).all()
@@ -48,14 +49,19 @@ def score_car(car: models.HotWheelsCar, evidence: ExtractedEvidence) -> Candidat
     product_score = similarity(evidence.product_code, car.toy_number)
     base_score = similarity(evidence.base_code, car.base_num)
     country_match = bool(evidence.country and car.country and normalize_for_match(evidence.country) == normalize_for_match(car.country))
-    year_evidence = bool(evidence.copyright_year and car.year and evidence.copyright_year == car.year)
+    model_first_year = car.model.first_year if car.model else None
+    model_first_year_match = bool(
+        evidence.copyright_year
+        and model_first_year
+        and normalize_for_match(evidence.copyright_year) == normalize_for_match(model_first_year)
+    )
 
     score = (
         best_model_score * 0.58
         + product_score * 0.25
         + base_score * 0.08
         + (0.05 if country_match else 0.0)
-        + (0.04 if year_evidence else 0.0)
+        + (0.04 if model_first_year_match else 0.0)
     )
     return CandidateMatch(
         car_id=car.id,
@@ -70,7 +76,10 @@ def score_car(car: models.HotWheelsCar, evidence: ExtractedEvidence) -> Candidat
             "product_code_fuzzy": round(product_score, 4),
             "base_code_fuzzy": round(base_score, 4),
             "country_match": country_match,
-            "year_evidence": year_evidence,
+            "copyright_year": evidence.copyright_year,
+            "matched_model_first_year": model_first_year,
+            "model_first_year_match": model_first_year_match,
+            "release_year_used": False,
         },
     )
 
