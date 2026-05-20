@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Boolean, UniqueConstraint
+from sqlalchemy import Column, Integer, String, Text, ForeignKey, DateTime, Boolean, UniqueConstraint, Float
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from pgvector.sqlalchemy import Vector
@@ -220,3 +220,73 @@ class GarageImage(Base):
     garage_item = relationship("UserGarage", back_populates="images")
     car = relationship("HotWheelsCar")
     user = relationship("User")
+
+
+class RecognitionJob(Base):
+    __tablename__ = "recognition_jobs"
+
+    id = Column(String, primary_key=True, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mode = Column(String, nullable=False, default="underside")
+    requested_tier = Column(String, nullable=False, default="standard")
+    resolved_tier = Column(String, nullable=False, default="standard")
+    provider = Column(String, nullable=False, default="paddleocr")
+    provider_version = Column(String, nullable=True)
+    status = Column(String, nullable=False, default="queued", index=True)
+    image_path = Column(String, nullable=False)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+    started_at = Column(DateTime, nullable=True)
+    finished_at = Column(DateTime, nullable=True)
+
+    user = relationship("User")
+    result = relationship("RecognitionResult", back_populates="job", cascade="all, delete-orphan", uselist=False)
+    candidates = relationship("RecognitionCandidate", back_populates="job", cascade="all, delete-orphan")
+    feedback = relationship("RecognitionFeedback", back_populates="job", cascade="all, delete-orphan")
+
+
+class RecognitionResult(Base):
+    __tablename__ = "recognition_results"
+
+    id = Column(String, primary_key=True, index=True)
+    job_id = Column(String, ForeignKey("recognition_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String, nullable=False)
+    tier = Column(String, nullable=False)
+    profile = Column(String, nullable=True)
+    raw_text = Column(Text, nullable=True)
+    fields_json = Column(Text, nullable=True)
+    model_candidates_json = Column(Text, nullable=True)
+    debug_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    job = relationship("RecognitionJob", back_populates="result")
+
+
+class RecognitionCandidate(Base):
+    __tablename__ = "recognition_candidates"
+
+    id = Column(String, primary_key=True, index=True)
+    job_id = Column(String, ForeignKey("recognition_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    car_id = Column(String, ForeignKey("hotwheels_cars.id", ondelete="CASCADE"), nullable=False, index=True)
+    rank = Column(Integer, nullable=False)
+    score = Column(Float, nullable=False)
+    evidence_json = Column(Text, nullable=True)
+    created_at = Column(DateTime, server_default=func.now())
+
+    job = relationship("RecognitionJob", back_populates="candidates")
+    car = relationship("HotWheelsCar")
+
+
+class RecognitionFeedback(Base):
+    __tablename__ = "recognition_feedback"
+
+    id = Column(String, primary_key=True, index=True)
+    job_id = Column(String, ForeignKey("recognition_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    selected_car_id = Column(String, ForeignKey("hotwheels_cars.id", ondelete="CASCADE"), nullable=False, index=True)
+    action = Column(String, nullable=False, default="confirm_only")
+    created_at = Column(DateTime, server_default=func.now())
+
+    job = relationship("RecognitionJob", back_populates="feedback")
+    user = relationship("User")
+    selected_car = relationship("HotWheelsCar")

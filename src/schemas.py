@@ -369,6 +369,60 @@ class ResetPasswordRequest(BaseModel):
 
 
 # ========================================
+# Recognition Schemas
+# ========================================
+
+class RecognitionModelCandidate(BaseModel):
+    text: str
+    score: float
+    source_lines: List[str] = Field(default_factory=list)
+    reasons: List[str] = Field(default_factory=list)
+
+
+class RecognitionOCRResult(BaseModel):
+    provider: str
+    tier: str
+    profile: Optional[str] = None
+    raw_text: Optional[str] = None
+    confidence: Optional[float] = None
+    model_candidates: List[RecognitionModelCandidate] = Field(default_factory=list)
+    product_code: Optional[str] = None
+    base_code: Optional[str] = None
+    country: Optional[str] = None
+    copyright_year: Optional[str] = None
+    raw_tokens: List[str] = Field(default_factory=list)
+
+
+class RecognitionCandidateResult(BaseModel):
+    car_id: str
+    model_id: Optional[str] = None
+    name: str
+    year: Optional[str] = None
+    toy_number: Optional[str] = None
+    score: float
+    evidence: dict = Field(default_factory=dict)
+
+
+class RecognitionJobResult(BaseModel):
+    job_id: str
+    status: str
+    mode: str
+    requested_tier: str
+    resolved_tier: str
+    provider: str
+    provider_version: Optional[str] = None
+    ocr: Optional[RecognitionOCRResult] = None
+    candidates: List[RecognitionCandidateResult] = Field(default_factory=list)
+    error_message: Optional[str] = None
+
+
+class RecognitionConfirmRequest(BaseModel):
+    car_id: str
+    action: str = "confirm_only"
+    garage_payload: Optional[dict] = None
+
+
+# ========================================
 # Admin & Import Schemas
 # ========================================
 

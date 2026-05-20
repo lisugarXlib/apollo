@@ -1,0 +1,1 @@
+"""Vehicle recognition service components."""
