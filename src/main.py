@@ -11,7 +11,7 @@ load_dotenv()
 
 from . import models, schemas
 from .database import engine, get_db, is_test_environment
-from .routers import auth as auth_router, users, garage, admin, wishlist, images, admin_cars
+from .routers import auth as auth_router, users, garage, admin, wishlist, images, admin_cars, recognition
 from .auth import require_admin, get_current_user
 
 def initialize_database():
@@ -52,6 +52,7 @@ app.include_router(admin.router)
 app.include_router(wishlist.router)
 app.include_router(images.router)
 app.include_router(admin_cars.router)
+app.include_router(recognition.router)
 
 # Routers handle static file serving securely via /images prefix
 # Direct /uploads mount is removed for security

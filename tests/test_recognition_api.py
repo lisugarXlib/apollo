@@ -1,0 +1,194 @@
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from src import auth, models
+from src.database import Base, get_db
+from src.main import app
+from src.recognition.underside_pipeline import ExtractedEvidence, ModelCandidate
+from src.routers import recognition as recognition_router
+
+
+SQLALCHEMY_DATABASE_URL = "sqlite:///./test_recognition.db"
+engine = create_engine(SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False})
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+client = TestClient(app)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+@pytest.fixture(autouse=True)
+def setup_db(monkeypatch):
+    app.dependency_overrides[get_db] = override_get_db
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(recognition_router.ocr_worker, "run_underside_recognition", fake_recognition)
+    monkeypatch.setattr(recognition_router.ocr_worker, "get_provider", lambda **_: FakeProvider())
+    yield
+    Base.metadata.drop_all(bind=engine)
+    app.dependency_overrides.clear()
+
+
+class FakeProvider:
+    version = "test-provider"
+
+
+def fake_recognition(image_path, *, tier="standard", provider=None, debug=False):
+    return ExtractedEvidence(
+        provider=provider or "paddleocr",
+        tier=tier,
+        profile="original",
+        raw_text="Mercedes-\nBenz\nFVB55\nmade in Malaysia\nUnimog\n1300\n2018 Mattel",
+        confidence=0.93,
+        model_candidates=[
+            ModelCandidate(
+                text="Mercedes-Benz Unimog 1300",
+                score=12.7,
+                source_lines=["Mercedes-", "Benz", "Unimog", "1300"],
+                reasons=["hyphenated_line_merge", "known_model_word"],
+            )
+        ],
+        product_code="FVB55",
+        base_code=None,
+        country="Malaysia",
+        copyright_year="2018",
+        raw_tokens=["MERCEDES-", "BENZ", "FVB55", "MALAYSIA", "UNIMOG", "1300", "2018"],
+    )
+
+
+def create_test_user(email, role="user"):
+    db = TestingSessionLocal()
+    user_id = str(uuid.uuid4())
+    user = models.User(id=user_id, email=email, role=role, is_active=True, is_email_verified=True)
+    db.add(user)
+    db.commit()
+    db.close()
+    token = auth.create_access_token({"sub": user_id, "role": role})
+    return token, user_id
+
+
+def seed_catalog():
+    db = TestingSessionLocal()
+    model = models.HotWheelsModel(id="model-unimog", name="Mercedes-Benz Unimog 1300")
+    target = models.HotWheelsCar(
+        id="car-unimog",
+        model_id=model.id,
+        name="Mercedes-Benz Unimog 1300",
+        toy_number="FYB55",
+        year="2018",
+        country="Malaysia",
+    )
+    other = models.HotWheelsCar(id="car-other", name="Bone Shaker", toy_number="HKG50", year="2022")
+    db.add(model)
+    db.add(target)
+    db.add(other)
+    db.commit()
+    db.close()
+
+
+def image_file():
+    return {"file": ("bottom.jpg", b"fake image bytes", "image/jpeg")}
+
+
+def test_recognize_underside_returns_ocr_evidence_and_candidates():
+    token, _ = create_test_user("recognition@example.com")
+    seed_catalog()
+
+    resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        data={"tier": "standard"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["status"] == "succeeded"
+    assert data["provider"] == "paddleocr"
+    assert data["requested_tier"] == "standard"
+    assert data["ocr"]["model_candidates"][0]["text"] == "Mercedes-Benz Unimog 1300"
+    assert data["ocr"]["product_code"] == "FVB55"
+    assert data["candidates"][0]["car_id"] == "car-unimog"
+    assert data["candidates"][0]["evidence"]["product_code_fuzzy"] > 0.7
+
+
+def test_get_recognition_job_enforces_ownership():
+    token, _ = create_test_user("owner@example.com")
+    other_token, _ = create_test_user("other@example.com")
+    seed_catalog()
+    create_resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    job_id = create_resp.json()["job_id"]
+
+    own_resp = client.get(f"/recognition/jobs/{job_id}", headers={"Authorization": f"Bearer {token}"})
+    other_resp = client.get(f"/recognition/jobs/{job_id}", headers={"Authorization": f"Bearer {other_token}"})
+
+    assert own_resp.status_code == 200
+    assert other_resp.status_code == 403
+
+
+def test_premium_tier_requires_upgrade_for_normal_user():
+    token, _ = create_test_user("premium@example.com")
+
+    resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        data={"tier": "premium"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 403
+
+
+def test_admin_can_request_debug_tier():
+    token, _ = create_test_user("debug@example.com", role="admin")
+    seed_catalog()
+
+    resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        data={"tier": "debug", "debug": "true"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["status"] == "succeeded"
+    assert data["resolved_tier"] == "debug"
+    assert data["ocr"]["tier"] == "debug"
+
+
+def test_confirm_recognition_feedback_and_add_to_garage():
+    token, user_id = create_test_user("confirm@example.com")
+    seed_catalog()
+    create_resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    job_id = create_resp.json()["job_id"]
+
+    resp = client.post(
+        f"/recognition/jobs/{job_id}/confirm",
+        json={"car_id": "car-unimog", "action": "add_to_garage", "garage_payload": {"quantity": 1, "condition": "loose"}},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 200
+    db = TestingSessionLocal()
+    try:
+        assert db.query(models.RecognitionFeedback).filter_by(job_id=job_id, selected_car_id="car-unimog").count() == 1
+        assert db.query(models.UserGarage).filter_by(user_id=user_id, car_id="car-unimog").count() == 1
+    finally:
+        db.close()
