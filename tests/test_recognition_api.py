@@ -64,6 +64,29 @@ def fake_recognition(image_path, *, tier="standard", provider=None, debug=False)
     )
 
 
+def fake_32_ford_recognition(image_path, *, tier="standard", provider=None, debug=False):
+    return ExtractedEvidence(
+        provider=provider or "paddleocr",
+        tier=tier,
+        profile="original",
+        raw_text="'32 Ford\n1997 Mattel\nmade in Malaysia",
+        confidence=0.91,
+        model_candidates=[
+            ModelCandidate(
+                text="'32 Ford",
+                score=9.2,
+                source_lines=["'32 Ford"],
+                reasons=["known_model_word"],
+            )
+        ],
+        product_code=None,
+        base_code=None,
+        country="Malaysia",
+        copyright_year="1997",
+        raw_tokens=["32", "FORD", "1997", "MALAYSIA"],
+    )
+
+
 def create_test_user(email, role="user"):
     db = TestingSessionLocal()
     user_id = str(uuid.uuid4())
@@ -90,6 +113,29 @@ def seed_catalog():
     db.add(model)
     db.add(target)
     db.add(other)
+    db.commit()
+    db.close()
+
+
+def seed_year_semantics_catalog():
+    db = TestingSessionLocal()
+    first_year_model = models.HotWheelsModel(id="model-32-ford-original", name="'32 Ford", first_year="1997")
+    later_model = models.HotWheelsModel(id="model-32-ford-later", name="'32 Ford", first_year="2010")
+    first_year_match = models.HotWheelsCar(
+        id="car-first-year-match",
+        model_id=first_year_model.id,
+        name="'32 Ford",
+        year="2020",
+        country="Malaysia",
+    )
+    misleading_release_year = models.HotWheelsCar(
+        id="car-release-year-only",
+        model_id=later_model.id,
+        name="'32 Ford",
+        year="1997",
+        country="Malaysia",
+    )
+    db.add_all([first_year_model, later_model, first_year_match, misleading_release_year])
     db.commit()
     db.close()
 
@@ -167,6 +213,28 @@ def test_admin_can_request_debug_tier():
     assert data["status"] == "succeeded"
     assert data["resolved_tier"] == "debug"
     assert data["ocr"]["tier"] == "debug"
+
+
+def test_copyright_year_matches_model_first_year_not_release_year(monkeypatch):
+    token, _ = create_test_user("year-semantics@example.com")
+    seed_year_semantics_catalog()
+    monkeypatch.setattr(recognition_router.ocr_worker, "run_underside_recognition", fake_32_ford_recognition)
+
+    resp = client.post(
+        "/recognition/underside",
+        files=image_file(),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["ocr"]["copyright_year"] == "1997"
+    assert data["candidates"][0]["car_id"] == "car-first-year-match"
+    evidence = data["candidates"][0]["evidence"]
+    assert evidence["model_first_year_match"] is True
+    assert evidence["matched_model_first_year"] == "1997"
+    assert evidence["release_year_used"] is False
+    assert "year_evidence" not in evidence
 
 
 def test_confirm_recognition_feedback_and_add_to_garage():
