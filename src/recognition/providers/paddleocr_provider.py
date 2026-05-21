@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import statistics
 import threading
 import time
@@ -35,7 +36,6 @@ class PaddleOCRProvider:
                 if self._ocr is None:
                     init_started = time.perf_counter()
                     logger.info("PaddleOCR provider initialization started")
-                    import os
                     try:
                         import paddleocr
                         from paddleocr import PaddleOCR
@@ -52,10 +52,11 @@ class PaddleOCRProvider:
                             "use_textline_orientation": True,
                             "use_doc_orientation_classify": False,
                             "use_doc_unwarping": False,
+                            "cpu_threads": 1,
                         },
-                        {"lang": "en", "use_textline_orientation": True},
-                        {"lang": "en", "use_angle_cls": True},
-                        {"lang": "en"},
+                        {"lang": "en", "use_textline_orientation": True, "cpu_threads": 1},
+                        {"lang": "en", "use_angle_cls": True, "cpu_threads": 1},
+                        {"lang": "en", "cpu_threads": 1},
                     ]
                     errors = []
                     for kwargs in init_attempts:
@@ -88,10 +89,17 @@ class PaddleOCRProvider:
         ocr_started = time.perf_counter()
         logger.info("PaddleOCR OCR started image_path=%s mode=%s options=%s", image_path, mode, options)
         try:
+            from PIL import Image
+            import numpy as np
+
+            with Image.open(image_path) as img:
+                img_rgb = img.convert("RGB")
+                img_array = np.array(img_rgb)
+
             if hasattr(ocr, "predict"):
-                result = ocr.predict(image_path)
+                result = ocr.predict(img_array)
             else:
-                result = ocr.ocr(image_path, cls=True)
+                result = ocr.ocr(img_array, cls=True)
             lines = parse_paddle_lines(result)
         except Exception as exc:
             self.last_error = str(exc)
