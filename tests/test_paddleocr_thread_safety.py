@@ -57,29 +57,35 @@ def test_paddleocr_provider_thread_safety_init():
     # The thread must successfully finish and not block/deadlock (is_alive should be False)
     assert not t.is_alive(), "PaddleOCR initialization deadlocked inside worker thread!"
     
-    # Environment variables should be set after initialization
-    assert os.environ.get("OMP_NUM_THREADS") == "1"
-    assert os.environ.get("MKL_NUM_THREADS") == "1"
-    assert os.environ.get("KMP_DUPLICATE_LIB_OK") == "TRUE"
-    
     # Verify we successfully got the instance
     assert len(results) == 1
     assert not isinstance(results[0], Exception)
     assert results[0] is not None
 
 
-def test_paddleocr_provider_lazy_init_mocked(monkeypatch):
+def test_apollo_global_env_injection():
+    """
+    Verify that importing src.main correctly configures and injects global
+    thread-safety CPU environment variables at the absolute startup.
+    """
+    import src.main
+    assert os.environ.get("OMP_NUM_THREADS") == "1"
+    assert os.environ.get("MKL_NUM_THREADS") == "1"
+    assert os.environ.get("OPENBLAS_NUM_THREADS") == "1"
+    assert os.environ.get("VECLIB_MAXIMUM_THREADS") == "1"
+    assert os.environ.get("NUMEXPR_NUM_THREADS") == "1"
+    assert os.environ.get("KMP_DUPLICATE_LIB_OK") == "TRUE"
+
+
+def test_paddleocr_provider_lazy_init_mocked():
     """
     Use unittest.mock to simulate PaddleOCRProvider._get_ocr(),
     ensuring that even in isolated or CI environments without paddleocr installed,
-    the CPU-threading control environment variables are correctly injected right before importation.
+    we can successfully construct mock OCR instances, and the global CPU controls are safe.
     """
     from unittest.mock import patch, MagicMock
+    import src.main
     
-    # Temporarily remove existing env vars to verify correct injection behavior
-    for env_var in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]:
-        monkeypatch.delenv(env_var, raising=False)
-        
     provider = PaddleOCRProvider()
     # Force _ocr to None so it runs initialization again (mocked)
     provider._ocr = None
@@ -92,9 +98,12 @@ def test_paddleocr_provider_lazy_init_mocked(monkeypatch):
     with patch.dict("sys.modules", {"paddleocr": mock_paddleocr_module}):
         ocr_instance = provider._get_ocr()
         
-        # Assert CPU controls are injected before instantiation
+        # Assert CPU controls are globally pre-configured safely
         assert os.environ.get("OMP_NUM_THREADS") == "1"
         assert os.environ.get("MKL_NUM_THREADS") == "1"
+        assert os.environ.get("OPENBLAS_NUM_THREADS") == "1"
+        assert os.environ.get("VECLIB_MAXIMUM_THREADS") == "1"
+        assert os.environ.get("NUMEXPR_NUM_THREADS") == "1"
         assert os.environ.get("KMP_DUPLICATE_LIB_OK") == "TRUE"
         
         # Verify PaddleOCR was constructed with expected default kwargs

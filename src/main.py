@@ -1,3 +1,15 @@
+import os
+
+# Force calculation engines to single-threaded at the absolute startup of the process.
+# This prevents pre-initialized algebra libraries (OpenMP/MKL/OpenBLAS) from launching
+# parallel thread pools inside sub-threads, completely resolving UNIX fork deadlocks during inference.
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
 import logging
 import sys
 
