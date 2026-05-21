@@ -31,6 +31,16 @@ class PaddleOCRProvider:
         if self._ocr is None:
             init_started = time.perf_counter()
             logger.info("PaddleOCR provider initialization started")
+            
+            import os
+            # Force calculation engine to single-threaded to prevent OpenMP deadlock on non-main threads
+            os.environ["OMP_NUM_THREADS"] = "1"
+            os.environ["MKL_NUM_THREADS"] = "1"
+            os.environ["OPENBLAS_NUM_THREADS"] = "1"
+            os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+            os.environ["NUMEXPR_NUM_THREADS"] = "1"
+            os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+
             try:
                 import paddleocr
                 from paddleocr import PaddleOCR

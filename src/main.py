@@ -1,3 +1,22 @@
+import logging
+import sys
+
+# Configure apollo namespace logger to prevent silence or duplication under uvicorn
+apollo_logger = logging.getLogger("apollo")
+apollo_logger.setLevel(logging.INFO)
+
+if not apollo_logger.handlers:
+    handler = logging.StreamHandler(sys.stdout)
+    formatter = logging.Formatter(
+        "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S"
+    )
+    handler.setFormatter(formatter)
+    apollo_logger.addHandler(handler)
+    apollo_logger.propagate = False
+
+apollo_logger.info("Apollo logging system initialized and configured")
+
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
