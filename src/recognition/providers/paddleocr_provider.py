@@ -51,10 +51,11 @@ class PaddleOCRProvider:
                             "use_textline_orientation": True,
                             "use_doc_orientation_classify": False,
                             "use_doc_unwarping": False,
+                            "cpu_threads": 1,
                         },
-                        {"lang": "en", "use_textline_orientation": True},
-                        {"lang": "en", "use_angle_cls": True},
-                        {"lang": "en"},
+                        {"lang": "en", "use_textline_orientation": True, "cpu_threads": 1},
+                        {"lang": "en", "use_angle_cls": True, "cpu_threads": 1},
+                        {"lang": "en", "cpu_threads": 1},
                     ]
                     errors = []
                     for kwargs in init_attempts:
@@ -93,9 +94,6 @@ class PaddleOCRProvider:
                 img_rgb = ImageOps.exif_transpose(img).convert("RGB")
                 img_array = np.array(img_rgb)
 
-            # =====================================================================
-            # 强效 Hack：等比例缩放图片，大图降采样，直接绕过 C++ 后处理死锁
-            # =====================================================================
             max_side = int(os.environ.get("OCR_IMAGE_RESIZE_MAX", 1560))
             h, w = img_array.shape[:2]
             if max(h, w) > max_side:
