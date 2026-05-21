@@ -397,8 +397,13 @@ class RecognitionCandidateResult(BaseModel):
     car_id: str
     model_id: Optional[str] = None
     name: str
+    series: Optional[str] = None
     year: Optional[str] = None
     toy_number: Optional[str] = None
+    color: Optional[str] = None
+    tampo: Optional[str] = None
+    base_num: Optional[str] = None
+    image_url: Optional[str] = None
     score: float
     evidence: dict = Field(default_factory=dict)
 
