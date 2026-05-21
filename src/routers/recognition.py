@@ -236,8 +236,13 @@ def build_job_response(db: Session, job_id: str) -> schemas.RecognitionJobResult
             car_id=candidate.car_id,
             model_id=car.model_id if car else None,
             name=car.name if car else "",
+            series=car.series if car else None,
             year=car.year if car else None,
             toy_number=car.toy_number if car else None,
+            color=car.color if car else None,
+            tampo=car.tampo if car else None,
+            base_num=car.base_num if car else None,
+            image_url=schemas.HotWheelsCar.model_validate(car).image_url if car else None,
             score=candidate.score,
             evidence=json.loads(candidate.evidence_json or "{}"),
         ))

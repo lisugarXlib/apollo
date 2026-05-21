@@ -122,7 +122,12 @@ def seed_catalog():
         name="Mercedes-Benz Unimog 1300",
         toy_number="FYB55",
         year="2018",
+        series="HW Metro",
+        color="Red",
+        tampo="Fire rescue graphics",
+        base_num="P08",
         country="Malaysia",
+        image_url="catalog/unimog.jpg",
     )
     other = models.HotWheelsCar(id="car-other", name="Bone Shaker", toy_number="HKG50", year="2022")
     db.add(model)
@@ -178,6 +183,11 @@ def test_recognize_underside_returns_ocr_evidence_and_candidates():
     assert data["ocr"]["model_candidates"][0]["text"] == "Mercedes-Benz Unimog 1300"
     assert data["ocr"]["product_code"] == "FVB55"
     assert data["candidates"][0]["car_id"] == "car-unimog"
+    assert data["candidates"][0]["series"] == "HW Metro"
+    assert data["candidates"][0]["color"] == "Red"
+    assert data["candidates"][0]["tampo"] == "Fire rescue graphics"
+    assert data["candidates"][0]["base_num"] == "P08"
+    assert data["candidates"][0]["image_url"]
     assert data["candidates"][0]["evidence"]["product_code_fuzzy"] > 0.7
 
 
