@@ -39,6 +39,21 @@ def setup_db(monkeypatch):
 
 class FakeProvider:
     version = "test-provider"
+    name = "paddleocr"
+    tier = "standard"
+
+    def status(self):
+        return {
+            "provider": self.name,
+            "tier": self.tier,
+            "installed": True,
+            "initialized": True,
+            "version": self.version,
+            "last_init_duration": 1.2,
+            "last_ocr_duration": 0.4,
+            "last_line_count": 7,
+            "last_error": None,
+        }
 
 
 def fake_recognition(image_path, *, tier="standard", provider=None, debug=False):
@@ -164,6 +179,19 @@ def test_recognize_underside_returns_ocr_evidence_and_candidates():
     assert data["ocr"]["product_code"] == "FVB55"
     assert data["candidates"][0]["car_id"] == "car-unimog"
     assert data["candidates"][0]["evidence"]["product_code_fuzzy"] > 0.7
+
+
+def test_recognition_health_reports_provider_status():
+    resp = client.get("/recognition/health")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["provider"] == "paddleocr"
+    assert data["tier"] == "standard"
+    assert data["installed"] is True
+    assert data["initialized"] is True
+    assert data["version"] == "test-provider"
+    assert data["last_line_count"] == 7
 
 
 def test_get_recognition_job_enforces_ownership():

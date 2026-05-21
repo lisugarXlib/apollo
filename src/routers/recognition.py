@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import time
 import uuid
 from datetime import datetime
 from typing import Optional
@@ -16,9 +18,17 @@ from ..recognition.candidate_matcher import match_candidates
 from ..recognition.tier_policy import resolve_recognition_tier
 
 router = APIRouter(prefix="/recognition", tags=["recognition"])
+logger = logging.getLogger("apollo.recognition.api")
 
 MAX_IMAGE_SIZE = 8 * 1024 * 1024
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+
+
+@router.get("/health")
+def recognition_health(tier: str = "standard", provider: Optional[str] = None):
+    status_data = ocr_worker.get_status(tier=tier, provider=provider)
+    logger.info("Recognition health requested tier=%s provider=%s status=%s", tier, provider, status_data)
+    return status_data
 
 
 @router.post("/underside", response_model=schemas.RecognitionJobResult, status_code=status.HTTP_201_CREATED)
@@ -30,6 +40,16 @@ def recognize_underside(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
+    request_started = time.perf_counter()
+    logger.info(
+        "Recognition request received user_id=%s tier=%s provider=%s debug=%s content_type=%s size=%s",
+        current_user.id,
+        tier,
+        provider,
+        debug,
+        file.content_type,
+        file.size,
+    )
     if file.content_type not in ALLOWED_IMAGE_TYPES:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid image type")
     if file.size is not None and file.size > MAX_IMAGE_SIZE:
@@ -38,6 +58,7 @@ def recognize_underside(
     resolved_tier, resolved_provider = resolve_recognition_tier(tier, current_user, provider)
     backend = storage.get_storage_backend()
     rel_path = backend.save_file(file, sub_dir=f"recognition/{current_user.id}")
+    logger.info("Recognition image saved user_id=%s rel_path=%s", current_user.id, rel_path)
 
     job = models.RecognitionJob(
         id=str(uuid.uuid4()),
@@ -52,15 +73,18 @@ def recognize_underside(
     )
     db.add(job)
     db.flush()
+    logger.info("Recognition job created job_id=%s user_id=%s resolved_tier=%s provider=%s", job.id, current_user.id, resolved_tier, resolved_provider or "paddleocr")
 
     try:
         abs_path = resolve_storage_path(backend, rel_path)
+        logger.info("Recognition OCR starting job_id=%s abs_path=%s", job.id, abs_path)
         evidence = ocr_worker.run_underside_recognition(
             abs_path,
             tier=resolved_tier,
             provider=resolved_provider,
             debug=debug,
         )
+        logger.info("Recognition OCR finished job_id=%s provider=%s raw_text_length=%s", job.id, evidence.provider, len(evidence.raw_text or ""))
         provider_version = getattr(ocr_worker.get_provider(tier=resolved_tier, provider=resolved_provider), "version", None)
         job.provider = evidence.provider
         job.resolved_tier = evidence.tier
@@ -82,7 +106,9 @@ def recognize_underside(
         )
         db.add(result)
 
+        match_started = time.perf_counter()
         matches = match_candidates(db, evidence)
+        logger.info("Recognition candidate matching finished job_id=%s duration=%.3fs candidate_count=%s", job.id, time.perf_counter() - match_started, len(matches))
         for rank, match in enumerate(matches, start=1):
             db.add(models.RecognitionCandidate(
                 id=str(uuid.uuid4()),
@@ -94,12 +120,15 @@ def recognize_underside(
             ))
 
         db.commit()
+        logger.info("Recognition job succeeded job_id=%s total_duration=%.3fs", job.id, time.perf_counter() - request_started)
         return build_job_response(db, job.id)
     except Exception as exc:
+        logger.exception("Recognition job failed job_id=%s", job.id)
         job.status = "failed"
         job.error_message = str(exc)
         job.finished_at = datetime.utcnow()
         db.commit()
+        logger.info("Recognition failed response committed job_id=%s total_duration=%.3fs", job.id, time.perf_counter() - request_started)
         return build_job_response(db, job.id)
 
 
