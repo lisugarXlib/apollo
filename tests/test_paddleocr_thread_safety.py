@@ -112,6 +112,7 @@ def test_paddleocr_provider_lazy_init_mocked():
             use_textline_orientation=True,
             use_doc_orientation_classify=False,
             use_doc_unwarping=False,
+            cpu_threads=1,
         )
         assert ocr_instance == mock_ocr_class
 

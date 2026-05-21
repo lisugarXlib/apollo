@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import logging
+import os
 import statistics
 import threading
 import time
@@ -35,13 +36,11 @@ class PaddleOCRProvider:
                 if self._ocr is None:
                     init_started = time.perf_counter()
                     logger.info("PaddleOCR provider initialization started")
-                    import os
                     try:
                         import paddleocr
                         from paddleocr import PaddleOCR
                     except ImportError as exc:
-                        env_snapshot = {k: os.environ.get(k) for k in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]}
-                        self.last_error = f"PaddleOCR is not installed. Env: {env_snapshot}"
+                        self.last_error = "PaddleOCR is not installed"
                         logger.exception("PaddleOCR import failed")
                         raise RuntimeError(self.last_error) from exc
 
@@ -52,10 +51,11 @@ class PaddleOCRProvider:
                             "use_textline_orientation": True,
                             "use_doc_orientation_classify": False,
                             "use_doc_unwarping": False,
+                            "cpu_threads": 1,
                         },
-                        {"lang": "en", "use_textline_orientation": True},
-                        {"lang": "en", "use_angle_cls": True},
-                        {"lang": "en"},
+                        {"lang": "en", "use_textline_orientation": True, "cpu_threads": 1},
+                        {"lang": "en", "use_angle_cls": True, "cpu_threads": 1},
+                        {"lang": "en", "cpu_threads": 1},
                     ]
                     errors = []
                     for kwargs in init_attempts:
@@ -70,8 +70,7 @@ class PaddleOCRProvider:
                             logger.exception("PaddleOCR initialization attempt failed kwargs=%s", kwargs)
                             errors.append(f"{kwargs}: {exc}")
                     if self._ocr is None:
-                        env_snapshot = {k: os.environ.get(k) for k in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]}
-                        self.last_error = f"Unable to initialize PaddleOCR. Env: {env_snapshot}. Attempts: " + " | ".join(errors)
+                        self.last_error = "Unable to initialize PaddleOCR. Attempts: " + " | ".join(errors)
                         self.last_init_duration = time.perf_counter() - init_started
                         raise RuntimeError(self.last_error)
                     self.last_init_duration = time.perf_counter() - init_started
@@ -88,10 +87,27 @@ class PaddleOCRProvider:
         ocr_started = time.perf_counter()
         logger.info("PaddleOCR OCR started image_path=%s mode=%s options=%s", image_path, mode, options)
         try:
+            from PIL import Image, ImageOps
+            import numpy as np
+
+            with Image.open(image_path) as img:
+                img_rgb = ImageOps.exif_transpose(img).convert("RGB")
+                img_array = np.array(img_rgb)
+
+            max_side = int(os.environ.get("OCR_IMAGE_RESIZE_MAX", 1560))
+            h, w = img_array.shape[:2]
+            if max(h, w) > max_side:
+                scale = max_side / max(h, w)
+                new_w = int(w * scale)
+                new_h = int(h * scale)
+                import cv2
+                img_array = cv2.resize(img_array, (new_w, new_h), interpolation=cv2.INTER_AREA)
+                logger.info("Image resized to %s for OCR (max_side=%d)", img_array.shape, max_side)
+
             if hasattr(ocr, "predict"):
-                result = ocr.predict(image_path)
+                result = ocr.predict(img_array)
             else:
-                result = ocr.ocr(image_path, cls=True)
+                result = ocr.ocr(img_array, cls=True)
             lines = parse_paddle_lines(result)
         except Exception as exc:
             self.last_error = str(exc)
