@@ -45,9 +45,10 @@ class PaddleOCRProvider:
                 import paddleocr
                 from paddleocr import PaddleOCR
             except ImportError as exc:
-                self.last_error = "PaddleOCR is not installed"
+                env_snapshot = {k: os.environ.get(k) for k in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]}
+                self.last_error = f"PaddleOCR is not installed. Env: {env_snapshot}"
                 logger.exception("PaddleOCR import failed")
-                raise RuntimeError("PaddleOCR is not installed") from exc
+                raise RuntimeError(self.last_error) from exc
 
             self.version = getattr(paddleocr, "__version__", None)
             init_attempts = [
@@ -74,7 +75,8 @@ class PaddleOCRProvider:
                     logger.exception("PaddleOCR initialization attempt failed kwargs=%s", kwargs)
                     errors.append(f"{kwargs}: {exc}")
             if self._ocr is None:
-                self.last_error = "Unable to initialize PaddleOCR. Attempts: " + " | ".join(errors)
+                env_snapshot = {k: os.environ.get(k) for k in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]}
+                self.last_error = f"Unable to initialize PaddleOCR. Env: {env_snapshot}. Attempts: " + " | ".join(errors)
                 self.last_init_duration = time.perf_counter() - init_started
                 raise RuntimeError(self.last_error)
             self.last_init_duration = time.perf_counter() - init_started

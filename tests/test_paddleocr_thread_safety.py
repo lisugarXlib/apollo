@@ -66,3 +66,43 @@ def test_paddleocr_provider_thread_safety_init():
     assert len(results) == 1
     assert not isinstance(results[0], Exception)
     assert results[0] is not None
+
+
+def test_paddleocr_provider_lazy_init_mocked(monkeypatch):
+    """
+    Use unittest.mock to simulate PaddleOCRProvider._get_ocr(),
+    ensuring that even in isolated or CI environments without paddleocr installed,
+    the CPU-threading control environment variables are correctly injected right before importation.
+    """
+    from unittest.mock import patch, MagicMock
+    
+    # Temporarily remove existing env vars to verify correct injection behavior
+    for env_var in ["OMP_NUM_THREADS", "MKL_NUM_THREADS", "KMP_DUPLICATE_LIB_OK"]:
+        monkeypatch.delenv(env_var, raising=False)
+        
+    provider = PaddleOCRProvider()
+    # Force _ocr to None so it runs initialization again (mocked)
+    provider._ocr = None
+    
+    mock_paddleocr_module = MagicMock()
+    mock_ocr_class = MagicMock()
+    mock_paddleocr_module.PaddleOCR.return_value = mock_ocr_class
+    
+    # Mock the imported paddleocr module in sys.modules
+    with patch.dict("sys.modules", {"paddleocr": mock_paddleocr_module}):
+        ocr_instance = provider._get_ocr()
+        
+        # Assert CPU controls are injected before instantiation
+        assert os.environ.get("OMP_NUM_THREADS") == "1"
+        assert os.environ.get("MKL_NUM_THREADS") == "1"
+        assert os.environ.get("KMP_DUPLICATE_LIB_OK") == "TRUE"
+        
+        # Verify PaddleOCR was constructed with expected default kwargs
+        mock_paddleocr_module.PaddleOCR.assert_called_once_with(
+            lang="en",
+            use_textline_orientation=True,
+            use_doc_orientation_classify=False,
+            use_doc_unwarping=False,
+        )
+        assert ocr_instance == mock_ocr_class
+
